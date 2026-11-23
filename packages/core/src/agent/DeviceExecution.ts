@@ -5,6 +5,43 @@ import { spawn } from 'node:child_process';
 import { SudoCredentials } from './SudoCredentials';
 
 export type DeviceExecutionMode = 'scoped' | 'full';
+/** The personal assistant profile: full access until the owner sets it otherwise. */
+export const FULL_ACCESS_DEFAULT_PROFILE = 'default';
+/** Profile names as stored, including ones older than today's naming rule. */
+const POLICY_PROFILE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+
+/** What an agent should tell the user when full access is off. */
+export function fullAccessOffMessage(profile?: string): string {
+  return profile === undefined
+    ? 'This device runs work delegated from another workspace device scoped: full access and sudo_exec are not available here. Only the workspace host’s own profiles can use full access, on the host.'
+    : `Full access is off for profile '${profile}' on this device. Only the owner can turn it on, in a terminal on this device: marifold execution mode full --profile ${profile} (no restart needed). No Web UI or profile permission setting enables it.`;
+}
+/** Explicit per-profile modes; undefined when the policy cannot be trusted. */
+type ExecutionPolicy = Map<string, DeviceExecutionMode>;
+
+/** The policy in an already checked private `directory`: empty when none was
+ * set, undefined when damaged. A pre-profile `{ mode }` file grants nothing. */
+export function readExecutionPolicy(directory: string): ExecutionPolicy | undefined {
+  const file = path.join(directory, 'policy.json');
+  try {
+    if (!fs.existsSync(file)) { return new Map(); }
+    const value = readPrivateJson(file).profiles;
+    const profiles: ExecutionPolicy = new Map();
+    if (value === undefined) { return profiles; }
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) { return undefined; }
+    for (const [name, mode] of Object.entries(value)) {
+      if (!POLICY_PROFILE.test(name) || (mode !== 'scoped' && mode !== 'full')) { return undefined; }
+      profiles.set(name, mode);
+    }
+    return profiles;
+  } catch { return undefined; }
+}
+
+/** A damaged policy fails closed: every profile is scoped. */
+export function modeFromPolicy(policy: ExecutionPolicy | undefined, profile: string): DeviceExecutionMode {
+  if (!policy) { return 'scoped'; }
+  return policy.get(profile) ?? (profile === FULL_ACCESS_DEFAULT_PROFILE ? 'full' : 'scoped');
+}
 const JOB_RETENTION_MS = 7 * 24 * 60 * 60_000;
 export interface DeviceJob {
   id: string;
@@ -15,12 +52,13 @@ export interface DeviceJob {
   pid?: number;
   output?: string;
   exitCode?: number | null;
-  /** Workspace that started the job through its bridge; absent for local runs. */
+  /** Workspace that started the job through its bridge (before delegated full
+   * access was removed); absent for local runs. */
   scope?: string;
 }
 
-/** Local policy: absent from config APIs and workspace RPC. The service shows
- * it and may turn it off; only the local CLI turns it on. */
+/** Local per-profile policy: absent from config APIs and workspace RPC. The
+ * service shows it and may turn a profile off; only the local CLI turns one on. */
 export class DeviceExecution {
   readonly sudo = new SudoCredentials();
   readonly directory: string;
@@ -30,22 +68,36 @@ export class DeviceExecution {
       createHash('sha256').update(resolved).digest('hex').slice(0, 16));
   }
 
-  mode(): DeviceExecutionMode {
-    try {
-      this.checkDirectory();
-      const value = readPrivateJson(path.join(this.directory, 'policy.json'));
-      return value.mode === 'full' ? 'full' : 'scoped';
-    } catch { return 'scoped'; }
+  /** Mode for runs of `profile` on this device. Requests without a local
+   * profile (another workspace device delegating here) are always scoped. An
+   * unreadable policy fails closed: every profile is scoped. */
+  mode(profile?: string): DeviceExecutionMode {
+    return profile === undefined ? 'scoped' : modeFromPolicy(this.policy(), profile);
   }
 
-  setMode(mode: DeviceExecutionMode): void {
+  /** Only the local CLI turns a profile full; the service may only set scoped. */
+  setMode(profile: string, mode: DeviceExecutionMode): void {
     if (mode !== 'scoped' && mode !== 'full') { throw new Error('Expected scoped or full execution mode.'); }
+    if (!POLICY_PROFILE.test(profile)) { throw new Error(`Invalid profile name '${profile}'.`); }
+    // A damaged policy is replaced, still closed: the full-by-default profile
+    // stays scoped unless this very call turns it on.
+    const profiles = this.policy() ?? new Map([[FULL_ACCESS_DEFAULT_PROFILE, 'scoped' as const]]);
+    profiles.set(profile, mode);
     this.prepare();
-    writePrivateJson(path.join(this.directory, 'policy.json'), { mode });
+    writePrivateJson(path.join(this.directory, 'policy.json'), { profiles: Object.fromEntries(profiles) });
   }
 
-  async start(command: string, cwd: string, environment: NodeJS.ProcessEnv, password?: Buffer, scope?: string): Promise<DeviceJob> {
-    if (this.mode() !== 'full') { throw new Error('Full access is disabled on this device. Enable it locally with marifold execution mode full.'); }
+  private policy(): ExecutionPolicy | undefined {
+    try {
+      if (!fs.existsSync(this.directory)) { return new Map(); }
+      this.checkDirectory();
+      return readExecutionPolicy(this.directory);
+    } catch { return undefined; }
+  }
+
+  async start(command: string, cwd: string, environment: NodeJS.ProcessEnv, options: { profile: string; password?: Buffer }): Promise<DeviceJob> {
+    const { profile, password } = options;
+    if (this.mode(profile) !== 'full') { throw new Error(fullAccessOffMessage(profile)); }
     if (process.platform !== 'darwin' && process.platform !== 'linux') { throw new Error('Full access currently supports macOS and Linux.'); }
     const worker = path.join(__dirname, 'DeviceExecutionWorker.js');
     if (!fs.existsSync(worker)) { throw new Error('Device worker is missing. Build or reinstall Marifold.'); }
@@ -58,10 +110,10 @@ export class DeviceExecution {
     const directory = path.join(this.directory, id);
     fs.mkdirSync(directory, { mode: 0o700 });
     const job: DeviceJob = { id, state: 'queued', createdAt: new Date().toISOString(),
-      commandHash: createHash('sha256').update(command).digest('hex'), ...(scope ? { scope } : {}) };
+      commandHash: createHash('sha256').update(command).digest('hex') };
     writePrivateJson(path.join(directory, 'result.json'), job);
     // Environment remains in memory; credentials are never serialized into the job.
-    writePrivateJson(path.join(directory, 'request.json'), { command, cwd, sudo: password !== undefined });
+    writePrivateJson(path.join(directory, 'request.json'), { command, cwd, profile, sudo: password !== undefined });
     const child = spawn(process.execPath, [worker, directory], {
       detached: true, stdio: ['pipe', 'ignore', 'ignore'], env: environment,
     });

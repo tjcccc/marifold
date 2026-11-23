@@ -667,9 +667,9 @@ export class MarifoldRuntime {
     registry.register(new WriteFileTool());
     for (const tool of [new CopyFileTool(), ...fileManagementTools()]) { registry.register(tool); }
     const deviceExecution = new DeviceExecution(this.options.loadedConfig.configPath);
-    registry.register(new ShellExecTool(deviceExecution));
-    registry.register(new SudoExecTool(deviceExecution));
-    registry.register(new ShellJobStatusTool(deviceExecution));
+    registry.register(new ShellExecTool(deviceExecution, resolvedProfile));
+    registry.register(new SudoExecTool(deviceExecution, resolvedProfile));
+    registry.register(new ShellJobStatusTool(deviceExecution, resolvedProfile));
     registry.register(new PythonPackageTool());
     for (const tool of agentComputerTools(this.agentComputer, resolvedProfile)) { registry.register(tool); }
     registry.register(new SkillManagementTool({

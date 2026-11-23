@@ -30,6 +30,21 @@ import type { ToolRiskAssessment } from './ToolRegistry';
  */
 
 const BLOCKED_STATE = 'This path contains device-local or other-workspace state.';
+const EXECUTION_POLICY = 'Device execution policy changes only through marifold execution mode on this device; agent file tools never write, move, or remove it.';
+
+/** Inside a device execution policy folder (`<config dir>/workspaces/device-execution`,
+ * any config). Only the local CLI may grant full access, so this is never
+ * an approvable write. */
+function isExecutionPolicyPath(target: string): boolean {
+  const parts = canonicalPath(target).split(path.sep);
+  return parts.some((part, index) => part === 'workspaces' && parts[index + 1] === 'device-execution');
+}
+
+/** The default config's policy folder, or a folder above it. Removing one
+ * would drop an explicit `scoped` and restore a profile's default. */
+function holdsExecutionPolicy(target: string, workspace: RunWorkspace): boolean {
+  return isInside(path.join(workspace.userHome, '.marifold', 'workspaces', 'device-execution'), canonicalPath(target));
+}
 
 export function isStartupConfigPath(target: string, workspace: RunWorkspace): boolean {
   return isInsideAnyRoot(target, startupConfigPaths(workspace.userHome));
@@ -64,6 +79,7 @@ export function assessFileRead(target: string, workspace: RunWorkspace): ToolRis
  * new folder, or move. */
 export function assessFileWrite(target: string, workspace: RunWorkspace): ToolRiskAssessment {
   if (isDeniedRunPath(target, workspace)) { return { escalate: false, blocked: true, persistable: false, reason: BLOCKED_STATE }; }
+  if (isExecutionPolicyPath(target)) { return { escalate: false, blocked: true, persistable: false, reason: EXECUTION_POLICY }; }
   if (isReadOnlyStatePath(target, workspace)) {
     return { escalate: false, blocked: true, persistable: false, reason: 'Marifold state on this device is read-only for requests from another workspace device.' };
   }
@@ -86,6 +102,7 @@ export function assessFileWrite(target: string, workspace: RunWorkspace): ToolRi
 export function assessFileRemoval(target: string, workspace: RunWorkspace): ToolRiskAssessment {
   const write = assessFileWrite(target, workspace);
   if (write.blocked) { return write; }
+  if (holdsExecutionPolicy(target, workspace)) { return { escalate: false, blocked: true, persistable: false, reason: EXECUTION_POLICY }; }
   if (isInside(workspace.userHome, target) || isInside(workspace.rootDir, target)) {
     return { escalate: false, blocked: true, persistable: false, reason: `${target} contains the home directory or this run's folders` };
   }

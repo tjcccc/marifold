@@ -4,19 +4,20 @@ import { getDeviceExecution, turnOffFullAccess, type DeviceExecutionView } from 
 import { CopyButton } from '../../components/CopyButton';
 import styles from './SystemPages.module.css';
 
-const ENABLE_COMMAND = 'marifold execution mode full';
+const enableCommand = (profile: string) => `marifold execution mode full --profile ${profile}`;
 
 export interface DevicePageProps {
   /** The service serving this page, never a workspace host: the setting is this device's own. */
   client: ApiClient;
 }
 
-/** Full access on the device serving the page. It shows the mode and turns it
- * off; turning it on stays a local command (docs/device-execution.md). */
+/** Per-profile full access on the device serving the page. It shows each mode
+ * and turns a profile off; turning one on stays a local command
+ * (docs/device-execution.md). */
 export function DevicePage({ client }: DevicePageProps) {
   const [view, setView] = useState<DeviceExecutionView>();
   const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string>();
 
   const refresh = useCallback(async () => {
     try {
@@ -29,19 +30,18 @@ export function DevicePage({ client }: DevicePageProps) {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  async function turnOff(): Promise<void> {
-    setBusy(true);
+  async function turnOff(profile: string): Promise<void> {
+    setBusy(profile);
     try {
-      setView(await turnOffFullAccess(client));
+      setView(await turnOffFullAccess(client, profile));
       setProblem(undefined);
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
     } finally {
-      setBusy(false);
+      setBusy(undefined);
     }
   }
 
-  const full = view?.mode === 'full';
   const device = view?.device ?? 'this device';
 
   return (
@@ -59,29 +59,32 @@ export function DevicePage({ client }: DevicePageProps) {
 
       <section className={styles.card} aria-label="Full access">
         <div className={styles.cardTitle}>Full access</div>
-        <div className={styles.fieldRow}>
-          <span className={styles.fieldLabel}>Status</span>
-          {full ? (
+        {view ? view.profiles.map(({ name, mode }) => (
+          <div className={styles.fieldRow} key={name}>
+            <span className={styles.fieldLabel}>{name}</span>
             <div className={styles.fieldEdit}>
-              <span className={styles.fieldStatic}>On</span>
-              <button className={styles.saveAction} disabled={busy} onClick={() => void turnOff()}>
-                {busy ? 'Turning off…' : 'Turn off'}
-              </button>
+              {mode === 'full' ? (
+                <>
+                  <span className={styles.fieldStatic}>On</span>
+                  <button className={styles.saveAction} disabled={busy !== undefined} onClick={() => void turnOff(name)}>
+                    {busy === name ? 'Turning off…' : 'Turn off'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className={styles.optionName}>{enableCommand(name)}</span>
+                  <CopyButton text={enableCommand(name)} label="Copy" variant="text" className={styles.saveAction} />
+                </>
+              )}
             </div>
-          ) : (
-            <span className={styles.fieldStatic}>{view ? 'Off' : 'Checking…'}</span>
-          )}
-        </div>
-        {view && !full ? (
-          <div className={styles.fieldRow}>
-            <span className={styles.optionName}>{ENABLE_COMMAND}</span>
-            <CopyButton text={ENABLE_COMMAND} label="Copy" variant="text" className={styles.saveAction} />
           </div>
-        ) : null}
+        )) : (
+          <div className={styles.fieldRow}>
+            <span className={styles.fieldStatic}>Checking…</span>
+          </div>
+        )}
         <div className={styles.cardNote}>
-          {full
-            ? `Profiles may ask to run a command on ${device} as your account, with its files, network and apps, for example to control Keynote. You approve each command. Turning it off stops new full-access commands; ones already running finish.`
-            : `Profiles run commands in a sandbox: no network, no control of other apps, and writes only to their own folders. Full access lets them ask to run a command as your account, and you approve each one. To turn it on, run the command above in Terminal on ${device}. It cannot be turned on from a browser, so nothing that reaches this page can grant itself that access.`}
+          {`Profiles without full access run commands in a sandbox: no network, no control of other apps, and writes only to their own folders. With full access, a profile may ask to run a command on ${device} as your account, with its files, network and apps; you approve each command. The default profile has it unless turned off. To turn a profile on, run its command above in Terminal on ${device}; it cannot be turned on from a browser, so nothing that reaches this page can grant itself that access. Other workspace devices never get full access here. Turning a profile off stops its new full-access commands; ones already running finish.`}
         </div>
       </section>
     </div>

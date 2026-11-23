@@ -482,7 +482,7 @@ export type { ClientInterface, ClientEnvironment, RuntimeEnvironment } from './r
 
 export { ArtifactWebRtc, type ArtifactWebRtcOptions } from './workspace/ArtifactWebRtc';
 
-export { DeviceExecution, type DeviceExecutionMode, type DeviceJob } from './agent/DeviceExecution';
+export { DeviceExecution, FULL_ACCESS_DEFAULT_PROFILE, fullAccessOffMessage, type DeviceExecutionMode, type DeviceJob } from './agent/DeviceExecution';
 export { TailscaleControl } from './agent/TailscaleControl';
 
 export { encryptSudoPassword, type SudoChallenge, type SudoResponse } from './agent/SudoCredentials';

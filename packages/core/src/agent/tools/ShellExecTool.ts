@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { JSONValue } from '@priest-ai/core';
 import { ensurePythonEnvironment, findExecutable, runScopedProcess } from '../ScopedProcess';
-import type { DeviceExecution } from '../DeviceExecution';
+import { type DeviceExecution, fullAccessOffMessage } from '../DeviceExecution';
 import { canonicalPath, coversProtectedRoot, isInsideAnyRoot, runGrantFolder, type RunWorkspace } from '../RunWorkspace';
 import {
   type AgentTool,
@@ -21,13 +21,15 @@ const APP_CONTROL_DENIAL = /\((?:-600|-609|-1743)\)/;
 const APP_CONTROL_HINT = 'Scoped commands cannot send Apple Events, so they cannot control applications and report a running application as not running. Do not retry this scoped.';
 
 export class ShellExecTool implements AgentTool {
-  constructor(private readonly device?: DeviceExecution) {}
+  /** `profile` is the local profile whose runs use this tool; requests from
+   * another workspace device have none and never get full access. */
+  constructor(private readonly device?: DeviceExecution, private readonly profile?: string) {}
   readonly kind = 'shell' as const;
   readonly definition = {
     name: 'shell_exec',
     description: [
       'Run a shell command. Default access=scoped runs in a sandbox without asking: it reads the user home except credential stores, browser profiles and marifold state, writes only the working directory, configured trusted folders and private run directories, has no network, cannot control applications (osascript, AppleScript, JXA), and stops after 60 seconds.',
-      'Explicit access=full requires device-local opt-in and approval for every call. It runs with the Marifold account filesystem, network, process, environment and application permissions, not automatic administrator rights.',
+      'Explicit access=full requires the device owner to enable it for this profile locally, and approval for every call. It runs with the Marifold account filesystem, network, process, environment and application permissions, not automatic administrator rights.',
       'Full-access commands return a durable job ID immediately; use shell_job_status to retrieve completion. They continue after chat cancellation or bridge disconnection, with a 10-minute limit. Never blindly repeat a command after a lost response; inspect recent jobs first.',
       'When to use: run a focused test, build, formatter, program, or filesystem/process operation that dedicated tools cannot perform.',
       'When NOT to use: scoped text reads/writes or isolated Python package installs that dedicated tools support, or unnecessary demonstration commands. Scoped commands cannot access the network. Use full access only when the requested device operation needs account-level capabilities, such as controlling an application, never as a fallback when a scoped command fails during routine processing.',
@@ -38,7 +40,7 @@ export class ShellExecTool implements AgentTool {
       type: 'object',
       properties: {
         command: { type: 'string', description: 'The shell command to run. ~ and $HOME refer to the user home. Scoped access retains filesystem sandbox limits.' },
-        access: { type: 'string', enum: ['scoped', 'full'], description: 'Default scoped. Full access requires this device to have enabled it locally.' },
+        access: { type: 'string', enum: ['scoped', 'full'], description: 'Default scoped. Full access requires this device to have enabled it for this profile locally.' },
         write_folder: { type: 'string', description: 'Scoped only: one existing folder in home (e.g. ~/Documents) the command may also write, after user approval. Omit when the working directory or trusted folders suffice.' },
       },
       required: ['command'],
@@ -58,10 +60,11 @@ export class ShellExecTool implements AgentTool {
       return { blocked: true, escalate: false, reason: 'Invalid shell access mode.' };
     }
     if (access === 'full') {
-      return { blocked: this.device?.mode() !== 'full', escalate: true, persistable: false,
-        reason: this.device?.mode() === 'full'
+      const full = this.device?.mode(this.profile) === 'full';
+      return { blocked: !full, escalate: true, persistable: false,
+        reason: full
           ? 'Full device access as the Marifold OS user. This job continues after cancellation or disconnect; approval applies to this command only.'
-          : 'Full access is disabled on this device. The owner must enable it locally with marifold execution mode full.' };
+          : fullAccessOffMessage(this.profile) };
     }
     if (!ctx.workspace) {
       return {
@@ -101,11 +104,12 @@ export class ShellExecTool implements AgentTool {
     if (access !== undefined && access !== 'scoped' && access !== 'full') { throw new Error('Invalid shell access mode.'); }
     if (access === 'full') {
       if (!this.device) { throw new Error('Full device execution is unavailable.'); }
+      if (this.profile === undefined) { throw new Error(fullAccessOffMessage()); }
       const job = await this.device.start(command, ctx.cwd, {
         ...process.env,
         ...(ctx.workspace ? { MARIFOLD_OUTPUT_DIR: ctx.workspace.outputDir, MARIFOLD_WORK_DIR: ctx.workspace.workDir,
           MARIFOLD_INPUT_DIR: ctx.workspace.inputDir, MARIFOLD_RUN_DIR: ctx.workspace.rootDir } : {}),
-      }, undefined, ctx.jobScope);
+      }, { profile: this.profile });
       return { content: JSON.stringify(job), summary: `started full-access job ${job.id}; retrieve result with shell_job_status` };
     }
     if (!ctx.workspace) {
@@ -141,9 +145,9 @@ export class ShellExecTool implements AgentTool {
       failureSummary: `\`${command}\` failed in isolated workspace`,
     });
     if (result.isError && APP_CONTROL_DENIAL.test(result.content)) {
-      return { ...result, content: `${result.content}\n${APP_CONTROL_HINT} ${this.device?.mode() === 'full'
+      return { ...result, content: `${result.content}\n${APP_CONTROL_HINT} ${this.device?.mode(this.profile) === 'full'
         ? 'Controlling an application needs access=full; retry it with that.'
-        : 'Full access is off on this device: tell the user that controlling the application needs it, and that they can enable it locally with marifold execution mode full.'}` };
+        : `Controlling the application needs full access; tell the user. ${fullAccessOffMessage(this.profile)}`}` };
     }
     return result.isError && SANDBOX_DENIAL.test(result.content)
       ? { ...result, content: `${result.content}\n${WRITE_FOLDER_HINT}` }

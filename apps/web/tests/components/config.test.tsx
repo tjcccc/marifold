@@ -796,17 +796,17 @@ describe('ServicePage', () => {
 });
 
 describe('DevicePage', () => {
-  it('shows how to turn full access on locally, and turns it off', async () => {
-    let mode = 'full';
-    const request = vi.fn(async (method: string, _path: string, body?: { mode: string }) => {
-      if (method === 'PUT') { mode = body!.mode; }
-      return { mode, device: 'studio' };
+  it('turns one profile off and shows the local command to turn a profile on', async () => {
+    const modes: Record<string, string> = { default: 'full', writer: 'scoped' };
+    const request = vi.fn(async (method: string, _path: string, body?: { profile: string; mode: string }) => {
+      if (method === 'PUT') { modes[body!.profile] = body!.mode; }
+      return { device: 'studio', profiles: Object.entries(modes).map(([name, mode]) => ({ name, mode })) };
     });
     render(<DevicePage client={{ request } as never} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
-    expect(await screen.findByText('Off')).toBeTruthy();
-    expect(request).toHaveBeenCalledWith('PUT', '/v1/device-execution', { mode: 'scoped' });
-    expect(screen.getByText('marifold execution mode full')).toBeTruthy();
+    expect(await screen.findByText('marifold execution mode full --profile writer')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+    expect(await screen.findByText('marifold execution mode full --profile default')).toBeTruthy();
+    expect(request).toHaveBeenCalledWith('PUT', '/v1/device-execution', { profile: 'default', mode: 'scoped' });
     expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
   });
 });

@@ -8,21 +8,23 @@ afterEach(() => {
 });
 
 describe('MarifoldService security', () => {
-  it('shows the device execution mode and turns full access off, never on', async () => {
+  it('shows per-profile execution modes and turns a profile off, never on', async () => {
     const loadedConfig = fixtureLoadedConfig(tempDir());
     const server = createMarifoldService({ loadedConfig, scheduler: false });
     try {
       const device = new DeviceExecution(loadedConfig.configPath);
-      expect((await server.inject({ method: 'GET', url: '/v1/device-execution' })).json()).toMatchObject({ mode: 'scoped' });
-      const refused = await server.inject({ method: 'PUT', url: '/v1/device-execution', payload: { mode: 'full' } });
+      const modes = async () => Object.fromEntries((await server.inject({ method: 'GET', url: '/v1/device-execution' })).json().profiles
+        .map((entry: { name: string; mode: string }) => [entry.name, entry.mode]));
+      expect(await modes()).toMatchObject({ default: 'full' });
+      const refused = await server.inject({ method: 'PUT', url: '/v1/device-execution', payload: { profile: 'default', mode: 'full' } });
       expect(refused.statusCode).toBe(400);
-      expect(refused.json().error.message).toContain('marifold execution mode full');
-      expect(device.mode()).toBe('scoped');
-      device.setMode('full');
-      expect((await server.inject({ method: 'GET', url: '/v1/device-execution' })).json().mode).toBe('full');
-      const off = await server.inject({ method: 'PUT', url: '/v1/device-execution', payload: { mode: 'scoped' } });
-      expect(off.json()).toMatchObject({ mode: 'scoped' });
-      expect(device.mode()).toBe('scoped');
+      expect(refused.json().error.message).toContain('marifold execution mode full --profile default');
+      const unnamed = await server.inject({ method: 'PUT', url: '/v1/device-execution', payload: { mode: 'scoped' } });
+      expect(unnamed.statusCode).toBe(400);
+      const off = await server.inject({ method: 'PUT', url: '/v1/device-execution', payload: { profile: 'default', mode: 'scoped' } });
+      expect(off.statusCode).toBe(200);
+      expect(await modes()).toMatchObject({ default: 'scoped' });
+      expect(device.mode('default')).toBe('scoped');
     } finally {
       await server.close();
     }

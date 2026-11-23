@@ -183,10 +183,11 @@ export async function listExecutionDevices(client: ApiClient): Promise<Execution
   return { devices, ...(deviceId ? { deviceId } : {}) };
 }
 
-/** The serving device's own execution mode. Only `marifold execution mode
- * full` on that device turns full access on; the Web UI may turn it off. */
+/** The serving device's per-profile execution modes. Only `marifold execution
+ * mode full --profile <name>` on that device turns a profile full; the Web UI
+ * may turn one off. */
 export interface DeviceExecutionView {
-  mode: 'scoped' | 'full';
+  profiles: Array<{ name: string; mode: 'scoped' | 'full' }>;
   /** The device's host name, as workspaces list it. */
   device: string;
 }
@@ -195,6 +196,6 @@ export async function getDeviceExecution(client: ApiClient): Promise<DeviceExecu
   return client.request('GET', '/v1/device-execution');
 }
 
-export async function turnOffFullAccess(client: ApiClient): Promise<DeviceExecutionView> {
-  return client.request('PUT', '/v1/device-execution', { mode: 'scoped' });
+export async function turnOffFullAccess(client: ApiClient, profile: string): Promise<DeviceExecutionView> {
+  return client.request('PUT', '/v1/device-execution', { profile, mode: 'scoped' });
 }

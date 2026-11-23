@@ -868,12 +868,12 @@ describe('ShellExecTool', () => {
   it.skipIf(process.platform !== 'darwin')('explains that scoped commands cannot control applications, and how full access helps', async () => {
     const command = { command: `osascript -e 'tell application "Finder" to count windows'` };
     const device = (mode: string) => ({ mode: () => mode }) as unknown as DeviceExecution;
-    const off = await new ShellExecTool(device('scoped')).execute(command, scopedContext(tempDir()));
+    const off = await new ShellExecTool(device('scoped'), 'default').execute(command, scopedContext(tempDir()));
     expect(off.isError).toBe(true);
     expect(off.content).toContain('(-600)');
     expect(off.content).toContain('cannot send Apple Events');
-    expect(off.content).toContain('marifold execution mode full');
-    const on = await new ShellExecTool(device('full')).execute(command, scopedContext(tempDir()));
+    expect(off.content).toContain('marifold execution mode full --profile default');
+    const on = await new ShellExecTool(device('full'), 'default').execute(command, scopedContext(tempDir()));
     expect(on.content).toContain('retry it with that');
     expect(on.content).not.toContain('write_folder');
   });

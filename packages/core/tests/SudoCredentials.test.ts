@@ -32,7 +32,7 @@ describe('ephemeral sudo credentials', () => {
   it('requires full access and passes credentials only to the private worker channel', async () => {
     const device = new DeviceExecution('/unused-test-config.toml');
     vi.spyOn(device, 'mode').mockReturnValue('scoped');
-    const tool = new SudoExecTool(device);
+    const tool = new SudoExecTool(device, 'default');
     const ctx = { cwd: '/tmp', outputLimit: 1000 };
     expect(tool.assessRisk({ command: 'id -u' }, ctx)).toMatchObject({ blocked: true });
     vi.spyOn(device, 'mode').mockReturnValue('full');
@@ -40,7 +40,7 @@ describe('ephemeral sudo credentials', () => {
     expect(risk).toMatchObject({ escalate: true, persistable: false });
     const response = encryptSudoPassword(risk.sudo!, 'canary-password');
     let passed: Buffer | undefined;
-    vi.spyOn(device, 'start').mockImplementation(async (_command, _cwd, env, password) => {
+    vi.spyOn(device, 'start').mockImplementation(async (_command, _cwd, env, { password }) => {
       passed = password;
       expect(password?.toString()).toBe('canary-password');
       expect(JSON.stringify(env)).not.toContain('canary-password');

@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn } from 'node:child_process';
-import { assertPrivateDirectory, readPrivateJson, writePrivateJson, type DeviceJob } from './DeviceExecution';
+import { assertPrivateDirectory, modeFromPolicy, readExecutionPolicy, readPrivateJson, writePrivateJson, type DeviceJob } from './DeviceExecution';
 import { validateSudoPassword } from './SudoCredentials';
 
 // A separate process owns completion. Bridge disconnects and run cancellation
@@ -12,12 +12,12 @@ async function main(directory: string): Promise<void> {
   const job = readPrivateJson(file) as unknown as DeviceJob;
   try {
     assertPrivateDirectory(path.dirname(directory));
-    if (readPrivateJson(path.join(path.dirname(directory), 'policy.json')).mode !== 'full') {
-      throw new Error('Full access was disabled before execution started.');
-    }
     const request = readPrivateJson(path.join(directory, 'request.json'));
     fs.unlinkSync(path.join(directory, 'request.json'));
-    if (typeof request.command !== 'string' || typeof request.cwd !== 'string') { throw new Error('Invalid job request.'); }
+    if (typeof request.command !== 'string' || typeof request.cwd !== 'string' || typeof request.profile !== 'string') { throw new Error('Invalid job request.'); }
+    if (modeFromPolicy(readExecutionPolicy(path.dirname(directory)), request.profile) !== 'full') {
+      throw new Error('Full access was disabled before execution started.');
+    }
     writePrivateJson(file, { ...job, state: 'running', pid: process.pid });
     let password: Buffer | undefined;
     if (request.sudo === true) {

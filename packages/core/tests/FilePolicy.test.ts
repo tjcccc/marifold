@@ -67,6 +67,22 @@ describe('file policy', () => {
     expect(assessFileRemoval(path.join(home, 'notes'), workspace)).toEqual({ escalate: false, routine: true });
   });
 
+  it('never writes, moves, or removes the device execution policy, even with approval', () => {
+    const { home, outside, workspace } = setup();
+    const policy = path.join(home, '.marifold', 'workspaces', 'device-execution');
+    fs.mkdirSync(path.join(policy, 'abc'), { recursive: true });
+    for (const target of [path.join(policy, 'abc', 'policy.json'), path.join(outside, 'workspaces', 'device-execution', 'x', 'policy.json')]) {
+      expect(assessFileWrite(target, workspace), target).toMatchObject({ blocked: true, escalate: false });
+    }
+    for (const target of [policy, path.join(home, '.marifold', 'workspaces')]) {
+      expect(assessFileRemoval(target, workspace), target).toMatchObject({ blocked: true, escalate: false });
+    }
+    // Other workspace state keeps its ordinary approval.
+    const other = assessFileWrite(path.join(home, '.marifold', 'workspaces', 'store.json'), workspace);
+    expect(other).toMatchObject({ escalate: true });
+    expect(other.blocked).toBeFalsy();
+  });
+
   it('pre-approves routine work unless denied, and sensitive reads only when granted', () => {
     const routine: ToolRiskAssessment = { escalate: false, routine: true };
     const sensitive: ToolRiskAssessment = { escalate: true, sensitiveGrant: '~/.ssh' };

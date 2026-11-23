@@ -30,34 +30,39 @@ async function finished(device: DeviceExecution, id: string): Promise<DeviceJob>
 }
 const context = { cwd: os.tmpdir(), outputLimit: 1000 };
 describe('device-local full execution', () => {
-  it('defaults to scoped, rejects invalid access, and requires nonpersistent approval even with full mode', () => {
+  it('is full for the default profile only, set per profile, and always needs nonpersistent approval', () => {
     const { device } = fixture();
-    const tool = new ShellExecTool(device);
-    expect(tool.assessRisk({ command: 'true', access: 'full' }, context).blocked).toBe(true);
-    expect(tool.assessRisk({ command: 'true', access: 'anything' }, context).blocked).toBe(true);
-    device.setMode('full');
-    expect(tool.assessRisk({ command: 'true', access: 'full' }, context)).toMatchObject({ blocked: false, escalate: true, persistable: false });
+    const own = new ShellExecTool(device, 'default');
+    const other = new ShellExecTool(device, 'writer');
+    expect(own.assessRisk({ command: 'true', access: 'full' }, context)).toMatchObject({ blocked: false, escalate: true, persistable: false });
+    expect(other.assessRisk({ command: 'true', access: 'full' }, context)).toMatchObject({ blocked: true,
+      reason: expect.stringContaining('marifold execution mode full --profile writer') });
+    expect(own.assessRisk({ command: 'true', access: 'anything' }, context).blocked).toBe(true);
+    device.setMode('writer', 'full');
+    expect(other.assessRisk({ command: 'true', access: 'full' }, context).blocked).toBe(false);
+    device.setMode('default', 'scoped');
+    expect(own.assessRisk({ command: 'true', access: 'full' }, context).blocked).toBe(true);
+    expect(device.mode('writer')).toBe('full');
     // Full opt-in never turns default shell calls into unrestricted commands.
-    expect(tool.assessRisk({ command: 'true' }, context).blocked).toBe(true);
+    expect(other.assessRisk({ command: 'true' }, context).blocked).toBe(true);
+    expect(() => device.setMode('../x', 'full')).toThrow('Invalid profile');
   });
 
-  it('rechecks local opt-in at execution and refuses cancelled calls before spawning', async () => {
+  it('rechecks the profile mode at execution and refuses cancelled calls before spawning', async () => {
     const { device } = fixture();
-    device.setMode('full');
-    const tool = new ShellExecTool(device);
+    const tool = new ShellExecTool(device, 'default');
     tool.assessRisk({ command: 'true', access: 'full' }, context);
-    device.setMode('scoped');
-    await expect(tool.execute({ command: 'true', access: 'full' }, context)).rejects.toThrow('disabled');
-    device.setMode('full');
+    device.setMode('default', 'scoped');
+    await expect(tool.execute({ command: 'true', access: 'full' }, context)).rejects.toThrow('off for profile');
+    device.setMode('default', 'full');
     await expect(tool.execute({ command: 'true', access: 'full' }, { ...context, signal: AbortSignal.abort() })).rejects.toThrow('cancelled');
     expect(device.recent()).toEqual([]);
   });
 
   it('runs with account permissions and persists completion after caller cancellation and controller recreation', async () => {
     const { directory, device } = fixture();
-    device.setMode('full');
     const controller = new AbortController();
-    const tool = new ShellExecTool(device);
+    const tool = new ShellExecTool(device, 'default');
     const result = await tool.execute({ command: 'sleep 0.2; printf durable > completed.txt; printf complete', access: 'full' },
       { ...context, cwd: directory, signal: controller.signal });
     const job = JSON.parse(result.content) as DeviceJob;
@@ -66,38 +71,46 @@ describe('device-local full execution', () => {
     expect(await finished(recovered, job.id)).toMatchObject({ state: 'succeeded', output: 'complete', exitCode: 0 });
     expect(fs.readFileSync(path.join(directory, 'completed.txt'), 'utf8')).toBe('durable');
     expect(fs.existsSync(path.join(device.directory, job.id, 'request.json'))).toBe(false);
-    device.setMode('scoped');
-    const status = await new ShellJobStatusTool(recovered).execute({ job_id: job.id }, context);
-    expect(JSON.parse(status.content)).toMatchObject({ mode: 'scoped', job: { state: 'succeeded' } });
+    expect(JSON.parse((await new ShellJobStatusTool(recovered, 'default').execute({}, context)).content).enable).toBeUndefined();
+    device.setMode('default', 'scoped');
+    const status = await new ShellJobStatusTool(recovered, 'default').execute({ job_id: job.id }, context);
+    expect(JSON.parse(status.content)).toMatchObject({ mode: 'scoped', job: { state: 'succeeded' },
+      enable: expect.stringContaining('marifold execution mode full --profile default') });
   });
 
   it('reports failure and bounded output without retrying the command', async () => {
     const { directory, device } = fixture();
-    device.setMode('full');
-    const job = await device.start('printf x >> count; printf failure >&2; exit 7', directory, process.env);
+    const job = await device.start('printf x >> count; printf failure >&2; exit 7', directory, process.env, { profile: 'default' });
     expect(await finished(device, job.id)).toMatchObject({ state: 'failed', output: 'failure', exitCode: 7 });
     device.status(job.id);
     expect(fs.readFileSync(path.join(directory, 'count'), 'utf8')).toBe('x');
     await expect(new ShellJobStatusTool(device).execute({ job_id: '../../policy.json' }, context)).rejects.toThrow('Invalid');
   });
 
-  it('fails closed for malformed or symlinked policy and preserves config isolation', () => {
+  it('fails closed for malformed or symlinked policy, ignores the device-wide format, and isolates configs', () => {
     const { directory, device } = fixture();
-    device.setMode('full');
-    expect(new DeviceExecution(path.join(directory, 'other.toml')).mode()).toBe('scoped');
-    fs.writeFileSync(path.join(device.directory, 'policy.json'), 'bad');
-    expect(device.mode()).toBe('scoped');
-    fs.unlinkSync(path.join(device.directory, 'policy.json'));
+    const policy = path.join(device.directory, 'policy.json');
+    device.setMode('writer', 'full');
+    expect(new DeviceExecution(path.join(directory, 'other.toml')).mode('writer')).toBe('scoped');
+    expect(device.mode(undefined)).toBe('scoped');
+    fs.writeFileSync(policy, 'bad');
+    expect(device.mode('default')).toBe('scoped');
+    // Replacing a damaged policy keeps the full-by-default profile closed.
+    device.setMode('writer', 'scoped');
+    expect(device.mode('default')).toBe('scoped');
+    fs.unlinkSync(policy);
+    writePrivateJson(policy, { mode: 'full' });
+    expect([device.mode('default'), device.mode('writer')]).toEqual(['full', 'scoped']);
+    fs.unlinkSync(policy);
     const outside = path.join(directory, 'outside.json');
-    fs.writeFileSync(outside, '{"mode":"full"}', { mode: 0o600 });
-    fs.symlinkSync(outside, path.join(device.directory, 'policy.json'));
-    expect(device.mode()).toBe('scoped');
+    fs.writeFileSync(outside, '{"profiles":{"writer":"full"}}', { mode: 0o600 });
+    fs.symlinkSync(outside, policy);
+    expect([device.mode('default'), device.mode('writer')]).toEqual(['scoped', 'scoped']);
   });
 
   it('drops job records older than a week when starting a job', async () => {
     const { directory, device } = fixture();
-    device.setMode('full');
-    const fresh = await device.start('printf fresh', directory, process.env);
+    const fresh = await device.start('printf fresh', directory, process.env, { profile: 'default' });
     await finished(device, fresh.id);
     const oldId = '00000000-0000-4000-8000-000000000000';
     fs.mkdirSync(path.join(device.directory, oldId), { mode: 0o700 });
@@ -105,62 +118,37 @@ describe('device-local full execution', () => {
       id: oldId, state: 'succeeded', createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000).toISOString(),
     });
     expect(device.recent().map(job => job.id)).toContain(oldId);
-    const next = await device.start('printf next', directory, process.env);
+    const next = await device.start('printf next', directory, process.env, { profile: 'default' });
     await finished(device, next.id);
     expect(device.recent().map(job => job.id).sort()).toEqual([fresh.id, next.id].sort());
   });
 
   it('stops a job and its background children at the time limit and reports it', async () => {
     const { directory, device } = fixture();
-    device.setMode('full');
     const started = Date.now();
-    const job = await device.start('sleep 30 & sleep 30', directory, { ...process.env, MARIFOLD_TEST_DEVICE_JOB_LIMIT_MS: '1000' });
+    const job = await device.start('sleep 30 & sleep 30', directory, { ...process.env, MARIFOLD_TEST_DEVICE_JOB_LIMIT_MS: '1000' }, { profile: 'default' });
     const result = await finished(device, job.id);
     expect(result.state).toBe('failed');
     expect(result.output).toContain('exceeded the 1-second limit and was stopped');
     expect(Date.now() - started).toBeLessThan(9000);
   });
 
-  it('remote execution consumes one grant, enforces guest policy, and recovers jobs across executor restart', async () => {
+  it('never grants full access to another workspace device and hides local jobs from it', async () => {
     const { directory, device } = fixture();
     const remote = { workspaceId: 'workspace', senderDeviceId: 'host', hostDeviceId: 'host' };
-    const make = () => new WorkspaceExecutor(() => resolveAgentConfig({ approval: { shell: 'allow' } }), path.join(directory, 'runs'), [], undefined, device);
-    let executor = make();
+    const executor = new WorkspaceExecutor(() => resolveAgentConfig({ approval: { shell: 'allow' } }), path.join(directory, 'runs'), [], undefined, device);
     try {
+      device.setMode('default', 'full');
       await executor.handle('executor.prepare', { runId: 'first', cwd: directory }, remote);
-      const call = { runId: 'first', tool: 'shell_exec', input: { access: 'full', command: 'sleep 0.2; printf remote' } };
-      expect(await executor.handle('executor.assess', call, remote)).toMatchObject({ blocked: true });
-      device.setMode('full');
-      const grant = await executor.handle('executor.assess', call, remote) as { grant: string };
-      expect(grant).toMatchObject({ blocked: false, escalate: true, persistable: false });
-      await expect(executor.handle('executor.execute', { ...call, grant: 'fake' }, remote)).rejects.toThrow('invalid');
-      const result = await executor.handle('executor.execute', { ...call, grant: grant.grant }, remote) as ToolExecutionResult;
-      await expect(executor.handle('executor.execute', { ...call, grant: grant.grant }, remote)).rejects.toThrow('invalid');
-      const job = JSON.parse(result.content) as DeviceJob;
-      executor.close();
-      executor = make();
-      expect(await finished(device, job.id)).toMatchObject({ state: 'succeeded', output: 'remote' });
-      await executor.handle('executor.prepare', { runId: 'second', cwd: directory }, remote);
-      const read = { runId: 'second', tool: 'shell_job_status', input: { job_id: job.id } };
-      const readGrant = await executor.handle('executor.assess', read, remote) as { grant: string };
-      const status = await executor.handle('executor.execute', { ...read, grant: readGrant.grant }, remote) as ToolExecutionResult;
-      expect(JSON.parse(status.content).job.state).toBe('succeeded');
-      // Another workspace this device joined cannot list or read the job; the
-      // device's own runs can.
-      const other = { ...remote, workspaceId: 'other-workspace' };
-      await executor.handle('executor.prepare', { runId: 'third', cwd: directory }, other);
-      const statusAs = async (input: Record<string, string>) => {
-        const call = { runId: 'third', tool: 'shell_job_status', input };
-        const grant = await executor.handle('executor.assess', call, other) as { grant: string };
-        return executor.handle('executor.execute', { ...call, grant: grant.grant }, other) as Promise<ToolExecutionResult>;
-      };
-      expect(JSON.parse((await statusAs({})).content).jobs).toEqual([]);
-      await expect(statusAs({ job_id: job.id })).rejects.toThrow('Unknown shell job ID');
-      const local = await new ShellJobStatusTool(device).execute({}, { cwd: directory });
-      expect(JSON.parse(local.content).jobs.map((item: DeviceJob) => item.id)).toContain(job.id);
-      const revoked = await executor.handle('executor.assess', { ...call, runId: 'second' }, remote) as { grant: string };
-      device.setMode('scoped');
-      await expect(executor.handle('executor.execute', { ...call, runId: 'second', grant: revoked.grant }, remote)).rejects.toThrow('invalid');
+      for (const [tool, input] of [['shell_exec', { access: 'full', command: 'true' }], ['sudo_exec', { command: 'true' }]] as const) {
+        expect(await executor.handle('executor.assess', { runId: 'first', tool, input }, remote)).toMatchObject({ blocked: true });
+      }
+      const local = await device.start('printf local', directory, process.env, { profile: 'default' });
+      await finished(device, local.id);
+      const read = { runId: 'first', tool: 'shell_job_status', input: {} };
+      const grant = await executor.handle('executor.assess', read, remote) as { grant: string };
+      const status = JSON.parse((await executor.handle('executor.execute', { ...read, grant: grant.grant }, remote) as ToolExecutionResult).content);
+      expect(status).toMatchObject({ mode: 'scoped', jobs: [], enable: expect.stringContaining('delegated from another workspace device') });
     } finally { executor.close(); }
   });
 });

@@ -134,7 +134,7 @@ export function createMarifoldService(options: MarifoldServiceOptions): FastifyI
   const artifactTransfers = new ArtifactWebRtc();
   server.addHook('onClose', async () => artifactTransfers.close());
   const deviceExecution = new DeviceExecution(options.loadedConfig.configPath);
-  registerDeviceExecutionRoutes(server, deviceExecution);
+  registerDeviceExecutionRoutes(server, deviceExecution, () => runtime.listProfiles().map(profile => profile.name));
   const workspaceExecutor = new WorkspaceExecutor(() => runtime.resolveAgentConfigForProfile(), path.join(workspaceManager.store.directory, 'runs'), [options.loadedConfig.configPath, ...Object.values(options.loadedConfig.config.paths).filter((value): value is string => typeof value === 'string'), path.dirname(workspaceManager.store.directory)], artifactTransfers, deviceExecution, workspaceId => workspaceManager.store.get(workspaceId).certificate.membership.access === 'executor' ? undefined : runtime.remoteStateAccess());
   const workspaceRuns = new WorkspaceRuns(runtime, workspaceManager, artifactLibrary);
   workspaceManager.reservedNames = () => runtime.listProfiles().map(profile => profile.name);

@@ -481,12 +481,15 @@ describe('device-hosted workspaces', () => {
     const replay = await requester.inject(`${api}/v1/runs/${run.id}/events`);
     expect(replay.body.match(/event: done/g)).toHaveLength(1);
   }, 20000);
-  it.each(['guest-to-host', 'local-host-to-guest'])('executes full-access jobs %s using only destination opt-in', async direction => {
+  // A guest using the host's workspace runs the host's own profile on the host,
+  // which the host's policy allows; a device delegating elsewhere never gets full access.
+  it.each(['guest-to-host', 'local-host-to-guest'])('full-access jobs %s: allowed only for the executing device\'s own profile', async direction => {
     const p = await paired(true);
     const localHost = direction === 'local-host-to-guest';
+    const allowed = !localHost;
     const targetDir = localHost ? p.guestDir : p.hostDir;
     const device = new DeviceExecution(path.join(targetDir, 'config.toml'));
-    device.setMode('full');
+    expect(device.mode('default')).toBe('full');
     const requester = localHost ? p.host : p.guest;
     const api = localHost ? '' : p.prefix;
     const marker = path.join(targetDir, 'full-access-result.txt');
@@ -502,7 +505,7 @@ describe('device-hosted workspaces', () => {
       let text = 'The device task completed.';
       if (step === 0) { text = `<tool_call name="delegate_device">${JSON.stringify({ device: localHost ? p.device : 'host', objective: 'Run the approved full-access job and retrieve its result.' })}</tool_call>`; }
       if (step === 1) { text = `<tool_call name="shell_exec">${JSON.stringify({ command: `printf full-access > '${marker}'`, access: 'full' })}</tool_call>`; }
-      if (step === 2) {
+      if (step === 2 && allowed) {
         const [job] = device.recent();
         expect(job).toBeDefined();
         text = `<tool_call name="shell_job_status">${JSON.stringify({ job_id: job.id, wait_seconds: 10 })}</tool_call>`;
@@ -528,14 +531,14 @@ describe('device-hosted workspaces', () => {
       if (current.finishedAt) { break; }
       await new Promise(resolve => setTimeout(resolve, 20));
     }
-    expect(shellApproved).toBe(true);
+    expect(shellApproved).toBe(allowed);
     expect(current.status).toBe('completed');
-    expect(fs.readFileSync(marker, 'utf8')).toBe('full-access');
-    expect(device.recent()[0].state).toBe('succeeded');
-    expect(new DeviceExecution(path.join(localHost ? p.hostDir : p.guestDir, 'config.toml')).mode()).toBe('scoped');
+    expect(fs.existsSync(marker)).toBe(allowed);
+    expect(device.recent().map(job => job.state)).toEqual(allowed ? ['succeeded'] : []);
   }, 20000);
-  it.each(['home-to-guest', 'guest-to-home', 'guest-to-guest'])('forwards encrypted sudo authorization %s without exposing credentials to the host model', async direction => {
+  it.each(['home-to-guest', 'guest-to-home', 'guest-to-guest'])('sudo authorization %s: forwarded encrypted to the host\'s own profile, never to a delegated device', async direction => {
     const p = await paired(true);
+    const allowed = direction === 'guest-to-home';
     let targetDir = direction === 'guest-to-home' ? p.hostDir : p.guestDir;
     let target = direction === 'guest-to-home' ? p.hostDevice : p.device;
     if (direction === 'guest-to-guest') {
@@ -545,12 +548,11 @@ describe('device-hosted workspaces', () => {
       const joined = await post(extra, '/v1/workspaces/join', { bridgeUrl: p.url, invitation, executor: true });
       target = joined.workspace.deviceId;
     }
-    new DeviceExecution(path.join(targetDir, 'config.toml')).setMode('full');
     const requester = direction === 'home-to-guest' ? p.host : p.guest;
     const prefix = direction === 'home-to-guest' ? '' : p.prefix;
     let decrypted = false;
     // Real transport and decryption; never invoke sudo on the developer Mac.
-    vi.spyOn(DeviceExecution.prototype, 'start').mockImplementation(async function (_command, _cwd, environment, password) {
+    vi.spyOn(DeviceExecution.prototype, 'start').mockImplementation(async function (_command, _cwd, environment, { password }) {
       expect(this.directory).toContain(targetDir);
       expect(password?.toString()).toBe('bridge-password-canary');
       expect(JSON.stringify(environment)).not.toContain('bridge-password-canary');
@@ -594,12 +596,12 @@ describe('device-hosted workspaces', () => {
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     expect(current.status).toBe('completed');
-    expect(decrypted).toBe(true);
-    expect(ciphertext).not.toBe('');
+    expect(decrypted).toBe(allowed);
+    expect(ciphertext !== '').toBe(allowed);
     const replay = await requester.inject(`${prefix}/v1/runs/${run.id}/events`);
     for (const text of [replay.body, ...prompts]) {
       expect(text).not.toContain('bridge-password-canary');
-      expect(text).not.toContain(ciphertext);
+      if (ciphertext) { expect(text).not.toContain(ciphertext); }
     }
   }, 20000);
   it('runs the host model on the guest executor with once-only approval and session ownership', async () => {
