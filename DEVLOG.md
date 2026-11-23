@@ -2,6 +2,13 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
+## 2026-11-23 — v0.108.1 — Node.js 26 support
+
+- `engines` is now `>=24.0.0 <27` in every manifest that had it, and `.nvmrc` is 26.13.0 (the user's Node). README and AGENTS.md say Node.js 24 or 26.
+- **Fix**: `marifold workspace bridge prepare` failed on Node 26: its `fs.cpSync(…, { errorOnExist: true })` into the freshly created target folder now refuses the existing destination root. It copies the template entry by entry instead; still never overwrites an existing folder.
+- Web tests: Node 25+ defines its own global `localStorage` (undefined without `--localstorage-file`), which hid jsdom's and broke 48 tests (`reading 'clear'`). `apps/web/vitest.config.ts` passes `--no-experimental-webstorage` to its workers (Node 24 accepts the flag too).
+- Validation: lint, typecheck, build; all package tests pass on both Node 26.13.0 and 24.18.0.
+
 ## 2026-11-23 — v0.108.0 — Full access per profile
 
 - **Why**: from the office, the user asked Home's `default` profile (in Home's workspace, through the bridge) to check and restart Home's Tailscale. Home was device-wide `scoped`, so `shell_exec` could not see processes or reach the Tailscale service, no approval prompt appeared, and `shell_job_status` returned only `{"mode":"scoped"}`; the agent mistook Home for a remote device, then guessed at Web settings for several turns.

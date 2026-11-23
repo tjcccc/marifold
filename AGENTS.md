@@ -6,7 +6,7 @@ marifold is a local-first, single-owner personal AI workspace: profiles, convers
 
 ## Stack
 
-- TypeScript (TypeScript 7 native compiler), Node.js 24, pnpm 12.9.1 workspace
+- TypeScript (TypeScript 7 native compiler), Node.js 24 or 26 (development uses `.nvmrc`, 26.13.0), pnpm 12.9.1 workspace
 - `@priest-ai/core` as the model/runtime foundation
 - Fastify for the HTTP service; Ink/React for the TUI; React and Vite for the Web UI
 - Biome for lint rules (`biome.json`); Vitest for tests

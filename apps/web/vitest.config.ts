@@ -7,6 +7,9 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic' } },
   test: {
     environment: 'node',
+    // Node 25+ defines its own global localStorage (undefined without
+    // --localstorage-file), which hides jsdom's; Node 24 accepts the flag too.
+    execArgv: ['--no-experimental-webstorage'],
     exclude: [...configDefaults.exclude, 'tests/e2e/**'],
   },
 });

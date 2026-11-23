@@ -103,7 +103,7 @@ Marifold enables web search by default: supported provider/model connections use
 
 ## Setup
 
-marifold requires Node.js 24 LTS. Install the published CLI globally; this one package brings the TUI, service, and bundled Web UI:
+marifold requires Node.js 24 LTS or Node.js 26. Install the published CLI globally; this one package brings the TUI, service, and bundled Web UI:
 
 ```bash
 npm install -g marifold

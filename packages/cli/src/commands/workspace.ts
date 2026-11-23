@@ -64,8 +64,12 @@ export function registerWorkspaceCommand(program: Command, printer: ConsolePrint
         if (!fs.existsSync(source)) { throw new Error('Bridge template is missing. Rebuild or reinstall Marifold.'); }
         const target = path.resolve(directory);
         fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+        // A fresh directory (mkdir fails if it exists), filled entry by entry:
+        // Node 26's cpSync refuses an existing destination root with errorOnExist.
         fs.mkdirSync(target, { mode: 0o700 });
-        fs.cpSync(source, target, { recursive: true, errorOnExist: true, force: false });
+        for (const entry of fs.readdirSync(source)) {
+          fs.cpSync(path.join(source, entry), path.join(target, entry), { recursive: true, errorOnExist: true, force: false });
+        }
         process.stdout.write(
           `Prepared ${target}. Copy it to your Linux server and run sudo bash setup.sh there, or see HOSTING.md. No cloud resources were created.\n`,
         );
