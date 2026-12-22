@@ -2,6 +2,11 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
+## 2026-12-22 — v0.110.1 — Unknown computer state when Docker is unreachable
+
+- **Core**: with Docker not answering, a recorded computer was reported `missing` ("Not created"), also to workspace guests. It is now `unknown`.
+- Validation: build, lint, `AgentComputer.test.ts` 12/12.
+
 ## 2026-12-22 — v0.110.0 — `marifold session repair`
 
 - **CLI**: backs up `sessions.db` (with its `-wal`/`-shm`) before anything opens it, rebuilds it with `sqlite3 .recover`, or row by row when that fails, and swaps it in only after `PRAGMA integrity_check` passes and the user confirms. `--reset` starts empty. It refuses while the service runs or a session is held. `doctor` now points to it.

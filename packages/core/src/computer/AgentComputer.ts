@@ -27,7 +27,8 @@ export interface DockerEnvironment {
 
 export interface AgentComputerInfo {
   container: string;
-  state: 'running' | 'stopped' | 'missing' | 'creating' | 'failed';
+  /** `unknown`: there is a computer, but Docker cannot be asked about it. */
+  state: 'running' | 'stopped' | 'missing' | 'creating' | 'failed' | 'unknown';
   createdAt?: number;
   error?: string;
   /** Docker's own output for `error`, when there is any. */
@@ -160,7 +161,7 @@ export class AgentComputer {
       egress: { container: this.egressName, state: containerState(containers.get(this.egressName)) },
       computer: {
         container: this.containerName,
-        state: this.operation?.state ?? (state.computer ? containerState(containers.get(this.containerName)) : 'missing'),
+        state: this.operation?.state ?? (!state.computer ? 'missing' : docker.available ? containerState(containers.get(this.containerName)) : 'unknown'),
         ...(state.computer ? { createdAt: state.computer.createdAt } : {}),
         ...(this.operation?.error ? { error: this.operation.error } : {}),
         ...(this.operation?.errorDetail ? { errorDetail: this.operation.errorDetail } : {}),

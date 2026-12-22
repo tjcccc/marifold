@@ -52,6 +52,14 @@ describe('agent computer', () => {
     expect(agentComputerTools(computer, 'writer')).toEqual([]);
   });
 
+  it('does not call a recorded computer missing when Docker cannot be asked', async () => {
+    const dir = tempDir();
+    const computer = new AgentComputer(path.join(dir, 'config.toml'), '/nonexistent/docker');
+    expect((await computer.status([])).computer.state).toBe('missing');
+    fs.writeFileSync(path.join(dir, 'agent-computer.json'), JSON.stringify({ settings: {}, computer: { createdAt: 1 }, accounts: {}, pendingRemovals: [] }));
+    expect((await computer.status([])).computer.state).toBe('unknown');
+  });
+
   it('finds its computer after the configuration moves, once the computer has answered', async () => {
     const docker = path.join(tempDir(), 'docker');
     const fakeDocker = (inspectExit: number) => fs.writeFileSync(docker, `#!/bin/sh\n[ "$1" = inspect ] && { echo 'id true'; exit ${inspectExit}; }\nexit 0\n`, { mode: 0o755 });

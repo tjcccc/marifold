@@ -13,6 +13,7 @@ const STATE_LABEL: Record<string, string> = {
   missing: 'Not created',
   creating: 'Creating… (the first build can take ten minutes or more)',
   failed: 'Failed',
+  unknown: 'Unknown: Docker is not answering',
 };
 
 /** `managedHere` is false on another device of the host's workspace. */
