@@ -4,6 +4,12 @@
 
 marifold is a local-first, single-owner personal AI workspace: profiles, conversations, Skills and SkillApps, scheduled runs, and device-hosted workspaces that connect the owner's devices. Every ordinary message runs through one approval-aware agent path, rendered by the TUI (primary surface), the CLI, and the Web UI. Read `docs/architecture.md` for runtime pieces, package responsibilities, trust boundaries, and terms, and the newest `DEVLOG.md` entries for recent history.
 
+## Working here
+
+- Commit or push only when explicitly requested. Use the `savegame` skill when the user requests `savegame`.
+- Use lowercase `marifold` and show installed `marifold …` commands in user-facing hints.
+- Update `docs/architecture.md` in the same change when a package or trust boundary moves.
+
 ## Stack
 
 - TypeScript (TypeScript 7 native compiler), Node.js 24 or 26 (development uses `.nvmrc`, 26.13.0), pnpm 12.9.1 workspace
@@ -46,6 +52,10 @@ marifold is a local-first, single-owner personal AI workspace: profiles, convers
 - Markdown prose is not hard-wrapped: one paragraph or list item per source line. `pnpm lint` runs `scripts/markdown-wrap.mjs`; `node scripts/markdown-wrap.mjs --fix` joins wrapped lines. Code blocks, tables, and explicit hard breaks are kept.
 
 ## Validation
+
+Use a temporary `HOME` for CLI/TUI experiments and `marifold service start --port 0` for test services. The personal service loads this checkout's `dist` on restart. Ask before restarting services or containers.
+
+For cross-device workspace changes, verify live with disposable guests, isolated state, a private test tailnet, and a mocked model. Read “Working here” in `CLAUDE.md` for the local OrbStack setup. Never use the personal tailnet or real `~/.marifold` for tests. Check host-side isolation before running a harness, especially `run.cjs` and `run-full-access.cjs`, which can write to the real runs directory.
 
 Enable the pre-commit hook once per clone with `git config core.hooksPath .githooks`; it runs `pnpm lint` (after any global pre-commit) before each commit. `git commit --no-verify` and clones without the setting bypass it.
 

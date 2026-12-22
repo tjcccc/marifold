@@ -1,6 +1,6 @@
 # Last savegame checkpoint: the commit that last changed this file.
 # Rewritten by the savegame skill on each save. Safe to delete.
-time = "2026-12-22T16:29:12+08:00"
-device = "taojiachun-studio-Mac-Mini-M6"
-base = "9da5562b12ac22433b377477bb0f1f8354fce327"  # the commit this save was made on top of
-agent = "claude"
+time = "2026-12-22T23:17:20+08:00"
+device = "Mac"
+base = "b269128ada3a5a51774ada5c717a5c48fde9ed62"  # the commit this save was made on top of
+agent = "codex"

@@ -2,6 +2,10 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
+## 2026-12-22 — v0.110.1 — Shared development guidance
+
+- Updated `AGENTS.md` with checkpoint conventions, CLI wording, architecture maintenance, and instructions for keeping local and cross-device tests isolated from personal data.
+
 ## 2026-12-22 — v0.110.1 — Unknown computer state when Docker is unreachable
 
 - **Core**: with Docker not answering, a recorded computer was reported `missing` ("Not created"), also to workspace guests. It is now `unknown`.
