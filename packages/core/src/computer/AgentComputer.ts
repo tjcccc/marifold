@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { MarifoldError } from '../errors/MarifoldError';
 import { MARIFOLD_VERSION } from '../workspace/MarifoldVersion';
 import { accountName, accountNameProblem, DEFAULT_PROFILE, type ComputerAccount, nextAccountUid, type PendingRemoval, RECONCILE_SCRIPT, reconcileInput } from './AgentComputerAccounts';
-import { buildComputerImage, ComputerSetupError, DEFAULT_BASE_IMAGE, EGRESS_ALIAS, EGRESS_PORT } from './AgentComputerImage';
+import { buildComputerImage, ComputerSetupError, DEFAULT_BASE_IMAGE, EGRESS_ALIAS, EGRESS_PORT, imageRecipe, RECIPE_LABEL } from './AgentComputerImage';
 import { DockerCli, findDocker } from './DockerCli';
 
 /** Where the egress container sees the host's settings folder (read-only). */
@@ -64,6 +64,9 @@ export interface ComputerSession {
 }
 
 interface StoredState {
+  /** Names this computer's Docker objects. Recorded once they exist, so moving
+   * the configuration (a new Mac, a renamed user) still finds them. */
+  instance?: string;
   settings: AgentComputerSettings;
   computer?: { createdAt: number };
   accounts: Record<string, ComputerAccount>;
@@ -81,6 +84,7 @@ const LABEL = 'dev.marifold.computer';
  * labels scoped to this configuration.
  */
 export class AgentComputer {
+  /** The recorded ID, or for a configuration without one a hash of its path. */
   readonly instance: string;
   private readonly stateFile: string;
   /** Host folder mounted read-only into the egress container. */
@@ -89,10 +93,13 @@ export class AgentComputer {
   private operation?: { state: 'creating' | 'failed'; error?: string; errorDetail?: string };
   /** Container ID + accounts last reconciled, so most commands skip it. */
   private reconciled?: string;
+  /** The image build and egress replacement under way, shared by every caller. */
+  private imageBuild?: Promise<void>;
+  private egressSetup?: Promise<void>;
 
   constructor(configPath: string, private readonly dockerBinary?: string) {
-    this.instance = createHash('sha256').update(path.resolve(configPath)).digest('hex').slice(0, 8);
     this.stateFile = path.join(path.dirname(configPath), 'agent-computer.json');
+    this.instance = this.read().instance ?? createHash('sha256').update(path.resolve(configPath)).digest('hex').slice(0, 8);
     this.egressDir = path.join(path.dirname(configPath), 'agent-computer-egress');
   }
 
@@ -201,7 +208,7 @@ export class AgentComputer {
       const accounts = state.accounts[DEFAULT_PROFILE]
         ? state.accounts
         : { ...state.accounts, [DEFAULT_PROFILE]: { uid: nextAccountUid(state.accounts, state.pendingRemovals), access: true, createdAt: Date.now() } };
-      this.write({ ...state, computer: { createdAt: Date.now() }, accounts });
+      this.write({ ...state, instance: this.instance, computer: { createdAt: Date.now() }, accounts });
       this.reconciled = undefined;
       await this.reconcile(await this.startComputer());
       this.operation = undefined;
@@ -215,7 +222,9 @@ export class AgentComputer {
   /** Remove the computer with every account and file in it. The image stays
    * for a quick re-create; removeAll deletes that too. */
   async remove(): Promise<void> {
-    this.write({ settings: this.read().settings, accounts: {}, pendingRemovals: [] });
+    // The instance stays: the image kept for a re-create is named after it.
+    const { instance, settings } = this.read();
+    this.write({ ...(instance ? { instance } : {}), settings, accounts: {}, pendingRemovals: [] });
     this.operation = undefined;
     this.reconciled = undefined;
     if (!(await this.dockerEnvironment()).available) { return; }
@@ -287,13 +296,21 @@ export class AgentComputer {
     await this.applyNow();
   }
 
-  /** Make sure the computer, its egress, and the profile's account are ready before use. */
-  async ready(profile: string): Promise<ComputerSession> {
+  /** Build this version's image ahead of the first command, so that command
+   * need not wait for it after an upgrade. Does nothing without a computer. */
+  async prepareImage(): Promise<void> {
+    if (!this.read().computer || !(await this.dockerEnvironment()).available) { return; }
+    await this.ensureImage(false);
+  }
+
+  /** Make sure the computer, its egress, and the profile's account are ready
+   * before use. `onPreparing` is called when that waits for an image build. */
+  async ready(profile: string, onPreparing?: () => void): Promise<ComputerSession> {
     const state = this.read();
     if (!state.computer) { throw new Error('There is no agent computer. Create it in Settings → Agent computer.'); }
     if (!state.accounts[profile]?.access) { throw new Error(`The ${profile} profile has no access to the agent computer. Give it access in Settings → Agent computer.`); }
     // After an upgrade the current image may not exist yet (built once, then fast).
-    await this.ensureImage(false);
+    await this.ensureImage(false, onPreparing);
     await this.ensureEgress();
     await this.reconcile(await this.startComputer());
     const user = accountName(profile);
@@ -330,7 +347,9 @@ export class AgentComputer {
     await this.cli().check(['exec', '-i', '-u', 'root', this.containerName, 'bash', '-c', RECONCILE_SCRIPT], { input, timeoutMs: 120_000 });
     const done = new Set(state.pendingRemovals.map(item => item.uid));
     const latest = this.read();
-    const after = { ...latest, pendingRemovals: latest.pendingRemovals.filter(item => !done.has(item.uid)) };
+    // Recorded here too, for computers created before the ID was stored: the
+    // container answered under this ID, so it is the right one.
+    const after = { ...latest, instance: this.instance, pendingRemovals: latest.pendingRemovals.filter(item => !done.has(item.uid)) };
     this.write(after);
     this.reconciled = `${containerId}\n${reconcileInput(after.accounts, after.pendingRemovals)}`;
   }
@@ -345,8 +364,29 @@ export class AgentComputer {
     }
   }
 
-  private async ensureImage(rebuild: boolean): Promise<void> {
-    if (!rebuild && (await this.cli().run(['image', 'inspect', this.imageTag])).code === 0) { return; }
+  private async ensureImage(rebuild: boolean, onBuild?: () => void): Promise<void> {
+    if (this.imageBuild) {
+      onBuild?.();
+      await this.imageBuild;
+      if (!rebuild) { return; }
+    }
+    if (!rebuild && ((await this.cli().run(['image', 'inspect', this.imageTag])).code === 0 || await this.reuseImage())) { return; }
+    onBuild?.();
+    // Another caller may have started the build during that inspect.
+    this.imageBuild ??= this.buildImage().finally(() => { this.imageBuild = undefined; });
+    await this.imageBuild;
+  }
+
+  /** An earlier version's image with the same recipe serves this one too,
+   * even without Docker's build cache (after a move, or a prune). */
+  private async reuseImage(): Promise<boolean> {
+    const recipe = imageRecipe(this.settings().baseImage ?? DEFAULT_BASE_IMAGE);
+    const found = await this.cli().run(['images', '-q', '--filter', `reference=marifold-agent-computer-${this.instance}:*`, '--filter', `label=${RECIPE_LABEL}=${recipe}`]);
+    const [id] = found.stdout.toString('utf8').split('\n').filter(Boolean);
+    return id !== undefined && (await this.cli().run(['tag', id, this.imageTag])).code === 0;
+  }
+
+  private async buildImage(): Promise<void> {
     const settings = this.settings();
     const docker = await this.dockerEnvironment();
     await buildComputerImage(this.cli(), this.imageTag, {
@@ -363,7 +403,13 @@ export class AgentComputer {
     await this.cli().check(['network', 'create', '--internal', ...this.labels('network'), this.networkName]);
   }
 
-  private async ensureEgress(): Promise<void> {
+  /** Callers released together by one build must not both create the container. */
+  private ensureEgress(): Promise<void> {
+    this.egressSetup ??= this.replaceEgress().finally(() => { this.egressSetup = undefined; });
+    return this.egressSetup;
+  }
+
+  private async replaceEgress(): Promise<void> {
     // The egress proxy is the security boundary: after an upgrade, replace it
     // rather than keep running an older proxy.
     const inspect = await this.cli().run(['inspect', '--format', '{{.Config.Image}} {{.State.Running}}', this.egressName]);
@@ -409,6 +455,7 @@ export class AgentComputer {
       // Per-profile computers from before 0.90 (`computers`) are dropped.
       const value = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) as Partial<StoredState>;
       return {
+        ...(typeof value.instance === 'string' && /^[0-9a-f]{8}$/.test(value.instance) ? { instance: value.instance } : {}),
         settings: value.settings ?? {},
         ...(value.computer ? { computer: value.computer } : {}),
         accounts: value.accounts ?? {},

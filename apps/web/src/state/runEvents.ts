@@ -81,6 +81,14 @@ export function applyRunEvent(state: ThreadState, runId: string, seq: number, ev
       }));
       break;
 
+    case 'tool_progress':
+      next = updateRun(next, runId, run => ({
+        ...run,
+        lastSeq: seq,
+        rows: run.rows.map(row => (row.callId === event.callId ? { ...row, progress: event.text } : row)),
+      }));
+      break;
+
     case 'tool_result':
       next = updateRun(next, runId, run => {
         const matched = run.rows.some(row => row.callId === event.callId);

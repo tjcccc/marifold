@@ -135,6 +135,9 @@ function renderAgentEvent(event: AgentEvent, style: TerminalStyle): void {
         process.stdout.write(`${style.yellow(`denied (${event.source}${event.reason ? `: ${event.reason}` : ''})`)}\n`);
       }
       break;
+    case 'tool_progress':
+      process.stdout.write(`${style.dim(event.text)}\n`);
+      break;
     case 'tool_result':
       process.stdout.write(`${event.isError ? style.red(`tool! ${event.summary}`) : style.dim(`tool< ${event.summary}`)}\n`);
       break;

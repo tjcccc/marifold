@@ -254,6 +254,10 @@ export function createMarifoldService(options: MarifoldServiceOptions): FastifyI
   registerWorkspaceRoutes(server, workspaceManager, runRegistry, workspaceContext, (operation, input, context) => workspaceExecutor.handle(operation, input, context), security.token, id => { workspaceExecutor.cancelWorkspace(id); artifactTransfers.cancelWorkspace(id); }, artifactTickets, artifactTransfers, artifactViews);
   server.addHook('onClose', async () => workspaceExecutor.close());
 
+  // After an upgrade the agent computer needs this version's image: build it
+  // now rather than on the first command. A failure shows on that command.
+  server.addHook('onReady', async () => { void runtime.agentComputer.prepareImage().catch(() => undefined); });
+
   const webDir = resolveServiceWebDir(options);
   if (webDir) { registerStaticRoutes(server, webDir); }
 

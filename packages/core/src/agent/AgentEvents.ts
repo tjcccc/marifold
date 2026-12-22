@@ -58,6 +58,8 @@ export type AgentEvent =
   | { type: 'approval_decision'; requestId: string; approved: boolean; source: 'policy' | 'user'; reason?: string }
   | { type: 'user_input_request'; request: UserInputRequest }
   | { type: 'user_input_response'; response: UserInputResponse }
+  /** What a running tool call is waiting on, when that is not the call itself. */
+  | { type: 'tool_progress'; callId: string; text: string }
   | { type: 'tool_result'; callId: string; tool: string; summary: string; isError: boolean }
   /** A regular file generated under the isolated run output directory. The
    * opaque id is resolved by the hosting transport; host paths never cross. */

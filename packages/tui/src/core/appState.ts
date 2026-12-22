@@ -243,6 +243,9 @@ function applyAgentEvent(state: AppState, event: AgentEvent): AppState {
     case 'tool_request':
       next = { ...next, activity: event.call.tool };
       break;
+    case 'tool_progress':
+      next = { ...next, activity: event.text };
+      break;
     case 'text':
       next = { ...next, activity: 'thinking' };
       break;

@@ -23,9 +23,9 @@ export async function execInComputer(
   computer: AgentComputer,
   profile: string,
   command: string,
-  options: { timeoutSeconds: number; signal?: AbortSignal; maxOutput: number },
+  options: { timeoutSeconds: number; signal?: AbortSignal; maxOutput: number; onPreparing?: () => void },
 ): Promise<ExecResult> {
-  const { container, user, home } = await computer.ready(profile);
+  const { container, user, home } = await computer.ready(profile, options.onPreparing);
   const id = randomBytes(8).toString('hex');
   const wrapper = 'mkdir -p /tmp/.marifold-exec && echo $$ > "/tmp/.marifold-exec/$1" && exec 2>&1 && exec timeout -k 5 "$2" bash -lc "$3"';
   // bash, not sh: dash's kill rejects "--" before a negative process-group ID.
@@ -46,8 +46,8 @@ export async function execInComputer(
 }
 
 /** Write text to a path inside the computer (relative paths start at the account's home). */
-export async function writeComputerFile(computer: AgentComputer, profile: string, target: string, content: string): Promise<void> {
-  const { container, user, home } = await computer.ready(profile);
+export async function writeComputerFile(computer: AgentComputer, profile: string, target: string, content: string, onPreparing?: () => void): Promise<void> {
+  const { container, user, home } = await computer.ready(profile, onPreparing);
   await computer.cli().check(
     ['exec', '-i', '-u', user, '-w', home, container, 'sh', '-c', 'mkdir -p -- "$(dirname -- "$1")" && cat > "$1"', '_', target],
     { input: content, timeoutMs: 120_000 },
@@ -63,9 +63,10 @@ export async function putIntoComputer(
   destination: string,
   refuse: (entry: string) => string | undefined,
   signal?: AbortSignal,
+  onPreparing?: () => void,
 ): Promise<{ files: number; bytes: number; destination: string }> {
   const stat = fs.lstatSync(source);
-  const { container, user, home } = await computer.ready(profile);
+  const { container, user, home } = await computer.ready(profile, onPreparing);
   if (stat.isFile()) {
     if (stat.size > MAX_TRANSFER_BYTES) { throw new Error(`${source} is larger than ${MAX_TRANSFER_BYTES / 1024 / 1024} MB.`); }
     const target = destination.endsWith('/') ? `${destination}${path.basename(source)}` : destination;
@@ -112,8 +113,9 @@ export async function getFromComputer(
   source: string,
   outputDir: string,
   signal?: AbortSignal,
+  onPreparing?: () => void,
 ): Promise<{ file: string; bytes: number }> {
-  const { container, user, home } = await computer.ready(profile);
+  const { container, user, home } = await computer.ready(profile, onPreparing);
   const size = Number(await computer.cli().check(
     ['exec', '-u', user, '-w', home, container, 'sh', '-c', '[ -f "$1" ] || { echo "$1 is not a regular file in the computer" >&2; exit 2; }; stat -c %s -- "$1"', '_', source],
     { timeoutMs: 60_000 },

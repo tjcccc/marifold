@@ -19,6 +19,14 @@ function about(profile: string): string {
 }
 const TRUSTED: ToolRiskAssessment = { escalate: false, trusted: true };
 
+/** Says on the running call why it has not started: the image is being built. */
+function preparing(ctx: ToolExecutionContext): () => void {
+  return () => {
+    if (!ctx.callId) { return; }
+    ctx.emitEvent?.({ type: 'tool_progress', callId: ctx.callId, text: 'Preparing the agent computer image (once per update; may take 10+ minutes)…' });
+  };
+}
+
 function failure(error: unknown, summary: string): ToolExecutionResult {
   return { content: error instanceof Error ? error.message : String(error), summary, isError: true };
 }
@@ -50,7 +58,7 @@ export class ComputerExecTool implements AgentTool {
     const requested = typeof input.timeout_seconds === 'number' ? input.timeout_seconds : 300;
     const timeoutSeconds = Math.max(1, Math.min(3600, Math.round(requested)));
     try {
-      const result = await execInComputer(this.computer, this.profile, command, { timeoutSeconds, signal: ctx.signal, maxOutput: 1024 * 1024 });
+      const result = await execInComputer(this.computer, this.profile, command, { timeoutSeconds, signal: ctx.signal, maxOutput: 1024 * 1024, onPreparing: preparing(ctx) });
       const status = result.timedOut ? `timed out after ${timeoutSeconds}s` : `exit code ${result.exitCode}`;
       return {
         content: capToolOutput(`${result.output}${result.output.endsWith('\n') || !result.output ? '' : '\n'}[${status}]`, ctx.outputLimit),
@@ -84,11 +92,11 @@ export class ComputerWriteFileTool implements AgentTool {
     return `write ${typeof input.content === 'string' ? input.content.length : 0} chars to ${String(input.path)} on the agent computer`;
   }
   assessRisk(): ToolRiskAssessment { return TRUSTED; }
-  async execute(input: Record<string, JSONValue>): Promise<ToolExecutionResult> {
+  async execute(input: Record<string, JSONValue>, ctx: ToolExecutionContext): Promise<ToolExecutionResult> {
     const target = requireStringInput(input, 'path', this.definition.name);
     const content = typeof input.content === 'string' ? input.content : '';
     try {
-      await writeComputerFile(this.computer, this.profile, target, content);
+      await writeComputerFile(this.computer, this.profile, target, content, preparing(ctx));
       return { content: `Wrote ${Buffer.byteLength(content)} bytes to ${target} on the agent computer.`, summary: 'written on the agent computer' };
     } catch (error) {
       return failure(error, 'write failed');
@@ -145,7 +153,7 @@ export class ComputerPutTool implements AgentTool {
         if (isDeniedRunPath(entry, workspace)) { return 'contains device-local Marifold or other-workspace state'; }
         if (isSensitiveHostPath(entry, workspace)) { return 'contains credentials or other sensitive account data'; }
         return undefined;
-      }, ctx.signal);
+      }, ctx.signal, preparing(ctx));
       return {
         content: `Copied ${result.files} file(s), ${result.bytes} bytes, from ${source} to ${result.destination} on the agent computer.`,
         summary: `${result.files} file(s) to the agent computer`,
@@ -179,7 +187,7 @@ export class ComputerGetTool implements AgentTool {
     const outputDir = ctx.workspace?.outputDir;
     if (!outputDir) { return failure('computer_get needs a run with an output folder.', 'unavailable'); }
     try {
-      const result = await getFromComputer(this.computer, this.profile, requireStringInput(input, 'path', this.definition.name), outputDir, ctx.signal);
+      const result = await getFromComputer(this.computer, this.profile, requireStringInput(input, 'path', this.definition.name), outputDir, ctx.signal, preparing(ctx));
       return { content: `Saved ${result.bytes} bytes as the run result ${result.file}.`, summary: 'result from the agent computer' };
     } catch (error) {
       return failure(error, 'copy failed');

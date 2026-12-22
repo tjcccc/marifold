@@ -116,6 +116,11 @@
     }
   },
   {
+    "type": "tool_progress",
+    "callId": "call_1",
+    "text": "Preparing the agent computer image…"
+  },
+  {
     "type": "tool_result",
     "callId": "call_1",
     "tool": "write_file",

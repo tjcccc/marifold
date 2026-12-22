@@ -256,7 +256,14 @@
 
 .removeAction {
   color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* A remove button that shows × rather than a word. */
+.removeGlyph {
   font-size: 15px;
+  font-weight: 400;
   line-height: 1;
 }
 

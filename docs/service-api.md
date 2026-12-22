@@ -441,6 +441,7 @@ Each SSE frame's `event:` name equals `data.type`. The union (verbatim from core
 { "type": "user_input_response", "response": { "requestId": "call_1",
   "answers": [{ "questionId": "style", "optionIds": ["apple", "material"],
                 "value": "Apple, Material" }] } }
+{ "type": "tool_progress", "callId": "call_0", "text": "Preparing the agent computer image…" }  // why a running tool has not started
 { "type": "tool_result", "callId": "call_0", "tool": "write_file", "summary": "wrote 12B to /tmp/x", "isError": false }
 { "type": "artifact", "artifact": { "id": "8d1f...", "name": "report.xlsx",
   "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": 18432 } }

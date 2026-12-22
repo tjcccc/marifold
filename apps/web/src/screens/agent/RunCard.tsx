@@ -76,7 +76,7 @@ export function RunCard({ children, run, onCancel, onAnswer, onSubmitInput, onTo
                     {row.isError ? '✕' : row.phase === 'done' ? '✓' : '→'}
                   </span>
                   <span className={styles.rowTool}>{row.tool}</span>
-                  <span className={styles.rowSummary}>{row.summary}</span>
+                  <span className={styles.rowSummary}>{row.phase === 'running' && row.progress ? row.progress : row.summary}</span>
                 </div>
               ))}
             </div>
@@ -148,7 +148,7 @@ function Elapsed({ startedAt }: { startedAt: string }) {
 
 function activity(run: RunCardState): string {
   const runningRow = run.rows.findLast(row => row.phase === 'running');
-  if (runningRow) { return runningRow.summary; }
+  if (runningRow) { return runningRow.progress ?? runningRow.summary; }
   const step = run.plan?.find(item => item.status === 'in_progress');
   if (step) { return step.text.toLowerCase(); }
   const lastRow = run.rows.at(-1);

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -12,6 +13,16 @@ export const EGRESS_PORT = 8080;
 
 const PROXY_URL = `http://${EGRESS_ALIAS}:${EGRESS_PORT}`;
 const PROXY_VARS = 'http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY';
+const EGRESS_FILES = ['EgressFilter.js', 'EgressProxy.js'];
+/** Image label holding the recipe it was built from. */
+export const RECIPE_LABEL = 'dev.marifold.computer.recipe';
+
+/** What goes into the image: two versions with the same recipe need one build. */
+export function imageRecipe(baseImage: string, egressDir: string = __dirname): string {
+  const hash = createHash('sha256').update(`${baseImage}\n${dockerfile()}`);
+  for (const file of EGRESS_FILES) { hash.update(fs.readFileSync(path.join(egressDir, file))); }
+  return hash.digest('hex').slice(0, 16);
+}
 
 /** The computer image: Ubuntu, passwordless sudo for the profile accounts'
  * group, a common toolchain, and the egress proxy (run by the separate egress
@@ -20,10 +31,13 @@ export function dockerfile(): string {
   return `ARG BASE_IMAGE=${DEFAULT_BASE_IMAGE}
 FROM \${BASE_IMAGE}
 ENV DEBIAN_FRONTEND=noninteractive
+# One failed download fails the whole install: try again. Packages already
+# fetched stay in apt's cache as long as \`apt-get update\` is not repeated.
 RUN mkdir -p /tmp && chmod 1777 /tmp \\
  && apt-get update \\
- && apt-get install -y --no-install-recommends sudo ca-certificates curl wget git openssh-client python3 python3-venv python3-pip pipx \\
-      build-essential nodejs npm procps less nano unzip zip xz-utils jq file \\
+ && install() { apt-get install -y --no-install-recommends sudo ca-certificates curl wget git openssh-client python3 python3-venv python3-pip pipx \\
+      build-essential nodejs npm procps less nano unzip zip xz-utils jq file; } \\
+ && { install || { sleep 10; install; } || { sleep 30; install; }; } \\
  && rm -rf /var/lib/apt/lists/*
 RUN groupadd ${AGENTS_GROUP} \\
  && printf '%%${AGENTS_GROUP} ALL=(ALL) NOPASSWD:ALL\\n' > /etc/sudoers.d/90-marifold-agent \\
@@ -86,13 +100,13 @@ export async function buildComputerImage(docker: DockerCli, tag: string, options
     }
   }
   const egressDir = __dirname;
-  for (const file of ['EgressFilter.js', 'EgressProxy.js']) {
+  for (const file of EGRESS_FILES) {
     if (!fs.existsSync(path.join(egressDir, file))) { throw new Error(`Missing ${file}; build Marifold before creating the agent computer.`); }
   }
   const context = fs.mkdtempSync(path.join(os.tmpdir(), 'marifold-computer-build-'));
   try {
     fs.mkdirSync(path.join(context, 'egress'));
-    for (const file of ['EgressFilter.js', 'EgressProxy.js']) {
+    for (const file of EGRESS_FILES) {
       fs.copyFileSync(path.join(egressDir, file), path.join(context, 'egress', file));
     }
     fs.writeFileSync(path.join(context, 'Dockerfile'), dockerfile());
@@ -103,7 +117,7 @@ export async function buildComputerImage(docker: DockerCli, tag: string, options
       // No --progress: hosts without buildx use the legacy builder, which rejects it.
       'build', '--add-host', 'host.docker.internal:host-gateway',
       '--build-arg', `BASE_IMAGE=${options.baseImage}`, ...proxyArgs,
-      '--label', 'dev.marifold.computer=1', '-t', tag, context,
+      '--label', 'dev.marifold.computer=1', '--label', `${RECIPE_LABEL}=${imageRecipe(options.baseImage)}`, '-t', tag, context,
     ], { timeoutMs: 30 * 60_000 });
     const output = `${result.stdout.toString('utf8')}\n${result.stderr}`;
     options.onOutput?.(output);

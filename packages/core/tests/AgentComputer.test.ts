@@ -1,14 +1,23 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunWorkspace } from '../src/agent/RunWorkspace';
+import type { AgentEvent } from '../src/agent/AgentEvents';
 import { AgentComputer, upstreamFor } from '../src/computer/AgentComputer';
 import { accountNameProblem, nextAccountUid, reconcileInput } from '../src/computer/AgentComputerAccounts';
-import { agentComputerTools, ComputerPutTool, mentionsAgentComputer } from '../src/computer/ComputerTools';
+import { agentComputerTools, ComputerExecTool, ComputerPutTool, mentionsAgentComputer } from '../src/computer/ComputerTools';
 import { choosePlatform, parseImageReference } from '../src/computer/ImageDownload';
 import { newProfileNameProblem } from '../src/profiles/ProfileName';
 import { DeviceDelegateTool } from '../src/workspace/DeviceDelegateTool';
+
+// The real build copies compiled files that only exist in dist.
+const imageBuild = vi.hoisted(() => ({ run: async (_docker: unknown, _tag: string) => {} }));
+vi.mock('../src/computer/AgentComputerImage', async importOriginal => ({
+  ...await importOriginal<object>(),
+  buildComputerImage: (docker: unknown, tag: string) => imageBuild.run(docker, tag),
+  imageRecipe: () => 'r1',
+}));
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) { fs.rmSync(dir, { recursive: true, force: true }); } });
@@ -41,6 +50,91 @@ describe('agent computer', () => {
     // Per-profile computers from before 0.90 grant nothing.
     state({ settings: {}, computers: { writer: { createdAt: 1 } } });
     expect(agentComputerTools(computer, 'writer')).toEqual([]);
+  });
+
+  it('finds its computer after the configuration moves, once the computer has answered', async () => {
+    const docker = path.join(tempDir(), 'docker');
+    const fakeDocker = (inspectExit: number) => fs.writeFileSync(docker, `#!/bin/sh\n[ "$1" = inspect ] && { echo 'id true'; exit ${inspectExit}; }\nexit 0\n`, { mode: 0o755 });
+    const oldDir = tempDir();
+    const stateFile = path.join(oldDir, 'agent-computer.json');
+    const account = { uid: 2000, access: true, createdAt: 1 };
+    fs.writeFileSync(stateFile, JSON.stringify({ settings: {}, computer: { createdAt: 1 }, accounts: { default: account, writer: { ...account, uid: 2001 }, painter: { ...account, uid: 2002 } } }));
+    const original = new AgentComputer(path.join(oldDir, 'config.toml'), docker);
+
+    // No container under this ID: it may be the wrong one, so it is not recorded.
+    fakeDocker(1);
+    await original.removeAccount('writer');
+    expect(JSON.parse(fs.readFileSync(stateFile, 'utf8'))).not.toHaveProperty('instance');
+    fakeDocker(0);
+    await original.removeAccount('painter');
+
+    const newDir = tempDir();
+    fs.copyFileSync(stateFile, path.join(newDir, 'agent-computer.json'));
+    const moved = new AgentComputer(path.join(newDir, 'config.toml'), docker);
+    expect(moved.containerName).toBe(original.containerName);
+    // Removing the computer keeps the ID, which names the image that stays.
+    await moved.remove();
+    expect(new AgentComputer(path.join(newDir, 'config.toml'), docker).imageTag).toBe(original.imageTag);
+    expect(new AgentComputer(path.join(tempDir(), 'config.toml'), docker).instance).not.toBe(original.instance);
+  });
+
+  it('builds a missing image once and tells each waiting command why', async () => {
+    const dir = tempDir();
+    const docker = path.join(dir, 'docker');
+    const built = path.join(dir, 'built');
+    // Everything succeeds except inspecting the image before it is built.
+    fs.writeFileSync(docker, `#!/bin/sh\ncase "$*" in "image inspect"*) [ -f '${built}' ]; exit $?;; inspect*) echo 'id true';; esac\nexit 0\n`, { mode: 0o755 });
+    const computer = new AgentComputer(path.join(dir, 'config.toml'), docker);
+    let builds = 0;
+    let finish = () => {};
+    imageBuild.run = () => new Promise<void>(resolve => { builds += 1; finish = () => { fs.writeFileSync(built, ''); resolve(); }; });
+
+    await computer.prepareImage();
+    expect(builds).toBe(0);
+    fs.writeFileSync(path.join(dir, 'agent-computer.json'), JSON.stringify({ settings: {}, computer: { createdAt: 1 }, accounts: { writer: { uid: 2000, access: true, createdAt: 1 } } }));
+    const background = computer.prepareImage();
+    await vi.waitFor(() => expect(builds).toBe(1));
+    const events: AgentEvent[] = [];
+    const exec = new ComputerExecTool(computer, 'writer').execute({ command: 'true' }, { cwd: dir, outputLimit: 1000, callId: 'c1', emitEvent: event => { events.push(event); } });
+    let waiting = 0;
+    const ready = computer.ready('writer', () => { waiting += 1; });
+    await vi.waitFor(() => expect([events.length, waiting]).toEqual([1, 1]));
+    expect(events[0]).toMatchObject({ type: 'tool_progress', callId: 'c1' });
+    finish();
+    await Promise.all([background, exec, ready]);
+    expect(builds).toBe(1);
+
+    // With the image there, nothing is announced.
+    await computer.ready('writer', () => { waiting += 1; });
+    expect(waiting).toBe(1);
+  });
+
+  it('reuses an image with the same recipe instead of building', async () => {
+    const dir = tempDir();
+    const docker = path.join(dir, 'docker');
+    const log = path.join(dir, 'log');
+    // The version's own tag is missing; an older image carries recipe r1.
+    fs.writeFileSync(docker, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in "image inspect"*) exit 1;; "images -q"*label=dev.marifold.computer.recipe=r1) echo old123;; esac\nexit 0\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, 'agent-computer.json'), JSON.stringify({ settings: {}, computer: { createdAt: 1 }, accounts: {} }));
+    const computer = new AgentComputer(path.join(dir, 'config.toml'), docker);
+    let builds = 0;
+    imageBuild.run = async () => { builds += 1; };
+
+    await computer.prepareImage();
+    expect(builds).toBe(0);
+    expect(fs.readFileSync(log, 'utf8')).toContain(`tag old123 ${computer.imageTag}\n`);
+  });
+
+  it('changes the image recipe with the base image or the egress proxy', async () => {
+    const { imageRecipe } = await vi.importActual<typeof import('../src/computer/AgentComputerImage')>('../src/computer/AgentComputerImage');
+    const dir = tempDir();
+    const write = (proxy: string) => { fs.writeFileSync(path.join(dir, 'EgressFilter.js'), 'f'); fs.writeFileSync(path.join(dir, 'EgressProxy.js'), proxy); };
+    write('p1');
+    const first = imageRecipe('ubuntu:24.04', dir);
+    expect(imageRecipe('ubuntu:24.04', dir)).toBe(first);
+    expect(imageRecipe('mirror/ubuntu:24.04', dir)).not.toBe(first);
+    write('p2');
+    expect(imageRecipe('ubuntu:24.04', dir)).not.toBe(first);
   });
 
   it('accepts only new profile names that can be account names', () => {

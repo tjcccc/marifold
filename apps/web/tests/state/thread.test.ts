@@ -571,6 +571,17 @@ describe('threadReducer', () => {
     );
     expect(isTrivialRun(card(state, 'run_2'))).toBe(false);
 
+    // Progress attaches to the running call it names.
+    state = reduce(
+      createThreadState(),
+      { type: 'run_created', run: { ...record, id: 'run_5' } },
+      ...runEvents('run_5', [
+        { type: 'tool_request', call: { id: 'c1', tool: 'computer_exec', kind: 'shell', summary: 'ls', input: {} } },
+        { type: 'tool_progress', callId: 'c1', text: 'Preparing…' },
+      ]),
+    );
+    expect(card(state, 'run_5').rows).toMatchObject([{ summary: 'ls', progress: 'Preparing…', phase: 'running' }]);
+
     // A tool call makes the run card-worthy even when completed.
     state = reduce(
       createThreadState(),

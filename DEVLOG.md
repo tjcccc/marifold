@@ -2,6 +2,15 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
+## 2026-12-22 — v0.109.0 — Agent computer: moves, image reuse, preparation
+
+- **Why**: the user moved to a new Mac with a different user name. The containers and `~/.marifold` came over, but Settings showed the agent computer as not created (its ID was a hash of the config path); once found, the first command sat for minutes on a silent image build, which then failed on one `502` among 495 packages.
+- **Core** (`computer/`): the ID is stored as `instance` in `agent-computer.json` (on create, or for older computers once the container under that ID has answered) and wins over the path hash; Remove keeps it. A computer moved before that needs it added by hand (`docs/agent-computer.md`, Moving to another Mac). The service builds a missing image at startup (`prepareImage`, from `onReady`); the build and the egress replacement are shared by concurrent callers. New `tool_progress` event while a `computer_*` call waits on a build. Built images carry a recipe label (base image, Dockerfile, egress files) and a missing version tag goes to an image with the same recipe. The package install is tried three times.
+- **Web / TUI / CLI**: show the progress text on the running tool row or status line. Text remove buttons in Settings are the size of the other actions.
+- Validation: lint, typecheck, build; all package tests (core 709, service 117, web 310, TUI 150, CLI 36, client 14, bridge 7). The new `RUN` line in an offline container with a fake `apt-get`: two failures pass, three fail; no full image build was run with it. Live on the user's Mac: the computer was found again, the progress text showed, and a command ran in it.
+- The changed `RUN` line misses the old build cache and older images have no label: the first upgrade to this version downloads once more (the user's image was labelled by hand).
+- Open: a service stopped during a run leaves the session locked for up to a minute (`SESSION_BUSY`).
+
 ## 2026-11-23 — v0.108.1 — Node.js 26 support
 
 - `engines` is now `>=24.0.0 <27` in every manifest that had it, and `.nvmrc` is 26.13.0 (the user's Node). README and AGENTS.md say Node.js 24 or 26.

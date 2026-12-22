@@ -9,6 +9,8 @@ export interface ToolRowState {
   summary: string;
   phase: 'running' | 'done';
   isError?: boolean;
+  /** Why the running call has not started, shown in place of its summary. */
+  progress?: string;
 }
 
 export interface RunCardState {

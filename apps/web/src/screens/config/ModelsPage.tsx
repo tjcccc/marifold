@@ -105,7 +105,7 @@ export function ModelsPage(props: ModelsPageProps) {
                 {option === currentDefault ? <span className={styles.defaultTag}> default</span> : null}
               </span>
               <button
-                className={styles.removeAction}
+                className={`${styles.removeAction} ${styles.removeGlyph}`}
                 title={`Remove ${option}`}
                 aria-label={`Remove ${option}`}
                 disabled={props.busy}

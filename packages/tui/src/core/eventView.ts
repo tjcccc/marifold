@@ -83,6 +83,7 @@ export function agentEventToItems(event: AgentEvent): TranscriptItemData[] {
       return [];
     case 'status':
     case 'step':
+    case 'tool_progress':
     case 'approval_request':
     case 'user_input_request':
       return [];
