@@ -2,14 +2,26 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
-## 2026-12-22 — Unreleased — Small fixes: queued artifacts, busy error, profile rename
+## 2026-12-22 — v0.110.0 — `marifold session repair`
+
+- **CLI**: backs up `sessions.db` (with its `-wal`/`-shm`) before anything opens it, rebuilds it with `sqlite3 .recover`, or row by row when that fails, and swaps it in only after `PRAGMA integrity_check` passes and the user confirms. `--reset` starts empty. It refuses while the service runs or a session is held. `doctor` now points to it.
+- Validation: typecheck, build, lint; all package tests (core 717, web 316, service 117, TUI 150, CLI 36, client 14, bridge 7). The built command in a temporary `HOME` on a deliberately damaged database: refused while the service ran, changed nothing when declined, recovered 60 sessions and 2367 of 2400 turns, and `doctor` then passed.
+
+## 2026-12-22 — v0.110.0 — Artifact zip, mention highlighting, end-to-end fixture
+
+- **Web** artifacts: a version of several files downloads as a zip, built in the browser (`fflate`) from its view ticket, so it works for a guest too. `POST /v1/artifacts/:id/view` now returns `files`.
+- **Web** highlighting: message bubbles mark every `@` mention, not only a leading one; a name no longer takes the punctuation after it, in the composer either.
+- **Tests**: the Playwright fixture runs with a temporary `HOME` and no longer writes under `~/.marifold/runs`. The "Connection switches" test takes over the session an earlier test's guest still holds.
+- Validation: lint, typecheck, build; all package tests (core 711, web 316, service 117, TUI 150, CLI 36, client 14, bridge 7); Playwright 10/10. In Chromium against a temporary service: a two-file artifact downloaded as a zip with both files, and the previous batch's profile rename worked.
+
+## 2026-12-22 — v0.110.0 — Small fixes: queued artifacts, busy error, profile rename
 
 - **Web**: a prompt typed during a reply keeps the artifacts picked with `@[`; during an agent run such a message waits for the next turn (it was refused with the `@device` warning, since `@[` matched as a mention).
 - **Core** (`RunRegistry`): a run that cannot start reports its `MarifoldError` code and message (`SESSION_BUSY`) instead of `RUN_PUMP_FAILED: MarifoldError: …`.
 - **Web**: Settings › Profiles renames a profile (the existing service route); not offered for `default`.
 - Validation: lint, typecheck, build; all package tests (core 711, web 313, service 117, TUI 150, CLI 36, client 14, bridge 7). Rename and the queued-artifact path were not tried in a browser.
 
-## 2026-12-22 — Unreleased — A restart no longer locks the session
+## 2026-12-22 — v0.110.0 — A restart no longer locks the session
 
 - **Fix** (`SessionLeases.close`): a stopping process released client leases but kept its run claims, so the restarted service answered `SESSION_BUSY` in a session that had a run for up to a minute.
 - Validation: lint, typecheck, build; all package tests. Reproduced before the fix and gone after it with a real background service in a temp `HOME` (mock model that never replies, `service restart` during the run).

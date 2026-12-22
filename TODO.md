@@ -3,7 +3,6 @@
 ## Session-DB resilience backlog (from v0.29.0 doctor work)
 
 - **`busy_timeout` on priest's `SQLiteSessionStore` write connection.** priest's store already sets `journal_mode=WAL` but has no `busy_timeout`, so the *main chat-write path* still errors (`SQLITE_BUSY`) instead of waiting under lock contention — the path most likely behind the 2026-06-28 corruption (concurrent access, since the DB was already WAL). Highest-leverage concurrency hardening, but it's a **priest change** (reopens the publish + local-link/sync dance). marifold-side connections already got `busy_timeout=5000` in v0.29.0.
-- **`marifold session repair` — guided, backup-first recovery (Step 2 of the doctor work).** Codify the manual rescue: back up `sessions.db` → `sqlite3 .recover` into a fresh DB → `PRAGMA integrity_check` → swap only if "ok"; refuse to swap on failure. Recovery ladder when `sqlite3` CLI is absent: JS best-effort row-salvage → reset (move aside + recreate empty). Always back up **before** any open (a read-write open of a corrupt DB can trigger mutating recovery). `marifold doctor` already detects corruption and points here.
 
 ## fx-inspired reliability backlog (reviewed 2026-08-20)
 
@@ -62,7 +61,7 @@ Shipped history lives in `DEVLOG.md` and the `docs/roadmap.md` ladder; this list
 - External-agent aliases: Codex and Claude Code wrappers, capability metadata, handoff summaries, result import, and write-conflict safeguards.
 - App and Workflow expansion: conditionals, repeaters, typed artifacts, richer previews/canvases, controlled file export, approval-aware effectful actions, and workflow composition across profiles, Skills, Apps, models, and external-agent aliases (`docs/workflow-plan.md`).
 - Web UI: a `/v1/events` push channel to replace run polling.
-- Artifacts polish: download a whole bundle as a zip (`docs/artifacts.md`; Telegram delivery is the rest of that step).
+- Artifacts polish: Telegram delivery (`docs/artifacts.md`).
 - A killed or crashed service, or a shutdown forced after its grace period, leaves a session locked (`SESSION_BUSY`) for up to a minute.
 - Web UI side chat (deferred 2026-10-10): `/btw` (or Cmd/Ctrl+;) opens an ephemeral, multi-turn side chat modelled on the Claude desktop app's — a right panel on desktop, bottom sheet on mobile, each turn one tool-less `ask` that sees the main thread and is never saved. The Web `/btw` command is hidden until then (typing during a run already steers).
 - Bridge setup: fewer manual steps to bring a personal bridge online and pair devices.
@@ -70,7 +69,6 @@ Shipped history lives in `DEVLOG.md` and the `docs/roadmap.md` ladder; this list
 - Run-scoped approvals, follow-ups (from step 2 of the 2026-10-12 workspace plan): the agent proposing a grant up front ("read ~/x for this task") instead of the user granting at the first prompt; the `marifold agent` CLI prompt offering "for this run"; remote TUI sessions answering server-side `run` grants made from another client (the TUI keeps its own per-run grants and posts `once`).
 - Projects, after v1 (v0.104.0; deferred list in `docs/projects.md#deferred`): group chat and Teams (design notes below), Projects in the TUI (`/invite`, `/dismiss`, `@` routing), and asset search with automatic descriptions for large linked folders. Smaller gaps:
   - The workspace proxy forwards no ETag, so a guest downloads avatars and project icons again on every view.
-  - The Web composer and message bubbles highlight only a leading `@` mention; routing already reads every mention.
   - "In assets" on a run output is a guess (an asset by the output's name saved by one of its runs); make it exact when Artifacts records which output became which asset.
   - Turning full access on from a native app instead of the CLI, with the app's signed identity holding macOS Automation permission (the Web UI only shows it and turns it off).
 
@@ -86,7 +84,6 @@ Shipped history lives in `DEVLOG.md` and the `docs/roadmap.md` ladder; this list
 ### Code health (from the 2026-10-09 health check)
 
 - Files still over 800 lines, held by the ratchet: `AgentRunner.ts` (see below), Web `useAgentController.ts` 1,147 (`sendMessage` is the riskiest Web path; split it only with dedicated tests), `MarifoldRuntime.ts` 1,032 (the store facade plus agent wiring; further moves would only add host interfaces), `SessionResolver.ts` 983 (priest session queries), and TUI `App.tsx` 920.
-- The Web e2e fixture (`apps/web/tests/e2e/start-fixture.mjs`) writes an artifact under the real `~/.marifold/runs` through `os.homedir()`; give it a temporary home. Two e2e tests (Connection switching, session image gallery) fail under a temporary `HOME` back to v0.80.0.
 - `AgentRunner.ts`: split its 366-line loop together with the context provenance work above.
 - `spec/ui.md` open questions that need a design decision: the type scale and radius literals.
 

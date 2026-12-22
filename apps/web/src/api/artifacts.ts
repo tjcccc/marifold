@@ -24,6 +24,8 @@ export interface ArtifactView {
   entry: string;
   kind: 'html' | 'markdown';
   version: number;
+  /** Every file of the version, relative to `path`. */
+  files?: string[];
 }
 
 const artifactPath = (id: string) => `/v1/artifacts/${encodeURIComponent(id)}`;

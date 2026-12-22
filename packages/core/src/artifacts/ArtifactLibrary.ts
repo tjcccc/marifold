@@ -530,6 +530,11 @@ export class ArtifactLibrary {
     return row ? versionFromRow(row) : undefined;
   }
 
+  /** The bundle-relative paths of one version's files. */
+  filePaths(id: string, version: number): string[] {
+    return this.versionFiles(id, version).map(file => file.path);
+  }
+
   private versionFiles(id: string, version: number): Array<ArtifactFileInfo & { sha256: string }> {
     return (this.db.prepare('SELECT path, size, media_type, sha256 FROM artifact_files WHERE artifact_id = ? AND version = ? ORDER BY path').all(id, version) as Array<{ path: string; size: number; media_type: string; sha256: string }>)
       .map(row => ({ path: row.path, size: row.size, mediaType: row.media_type, sha256: row.sha256 }));

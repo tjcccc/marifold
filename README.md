@@ -84,6 +84,7 @@ For product direction and future scope, see [docs/vision.md](docs/vision.md) and
 - Profile rename and delete commands for stored profiles.
 - Profile-filtered session listing.
 - Bulk session clearing with profile/date/keep-last filters.
+- Recovery of a damaged session database: `marifold session repair` copies it to a `sessions-backup-…` folder, rebuilds it with `sqlite3 .recover` (or row by row without it), and replaces it only when the new file passes SQLite's integrity check and you confirm. Stop the service and close open sessions first. `--reset` starts empty instead.
 - Default-loopback HTTP service through `marifold service`, with permanently source-filtered LAN/Tailscale access for the owner's devices, optional bearer authentication, and a CORS origin allowlist (`[service]`).
 - Single-instance service lifecycle through foreground `marifold service` / `marifold service start`, background `marifold service start --daemon`, `marifold service restart`, `marifold status [--logs]`, and `marifold service stop`.
 - Service routes for health/status, sanitized config, providers, models, profiles, memories, sessions, ask, streaming chat, and live agent runs (SSE `AgentEvent` stream + clarification/approval/steer/cancel) — see [docs/service-api.md](docs/service-api.md).
@@ -259,6 +260,7 @@ marifold session show test-session
 marifold session rename test-session renamed-session
 marifold session delete renamed-session
 marifold session clear --profile default --keep-last 10 --yes
+marifold session repair          # when marifold doctor reports the session database is corrupt
 
 marifold schedule add --cron "0 9 * * 1-5" --name digest "Summarize my notes folder."
 marifold schedule list

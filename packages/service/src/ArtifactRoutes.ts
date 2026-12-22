@@ -112,7 +112,7 @@ export function registerArtifactRoutes(server: FastifyInstance, library: Artifac
     if (!entry) { throw MarifoldError.artifactInvalid(`${artifact.title} has versions ${artifact.versions.map(item => item.version).join(', ')}.`); }
     if (version === artifact.currentVersion && !artifact.seen && !artifact.deletedAt) { library.update(artifact.id, { seen: true }); }
     const view = views.issue(artifact.id, entry.version);
-    return { ok: true, ...view, version: entry.version, entry: entry.entry, kind: artifact.kind, entryPath: `${view.path}${entry.entry.split('/').map(encodeURIComponent).join('/')}` };
+    return { ok: true, ...view, version: entry.version, entry: entry.entry, kind: artifact.kind, files: library.filePaths(artifact.id, entry.version), entryPath: `${view.path}${entry.entry.split('/').map(encodeURIComponent).join('/')}` };
   });
 
   server.get('/v1/artifact-folders', async () => ({

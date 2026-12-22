@@ -195,7 +195,7 @@ export function registerDoctorCommand(program: Command, printer: ConsolePrinter)
           }
         } else {
           out.write(`  Status: ✗ CORRUPT — ${health.error}\n`);
-          out.write('  The session DB is damaged. A guided repair (backs up first) is coming in `marifold session repair`.\n');
+          out.write('  The session DB is damaged. Run `marifold session repair` (it backs up first).\n');
           process.exitCode = 1;
         }
 

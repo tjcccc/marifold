@@ -13,6 +13,7 @@ import {
   viewArtifact,
 } from '../../api/artifacts';
 import { Markdown } from '../../components/Markdown';
+import { saveFile, zipArtifact, zipName } from '../../lib/artifactZip';
 import { formatRelativeTime } from '../../lib/format';
 import styles from './ArtifactViewer.module.css';
 
@@ -42,6 +43,7 @@ export function ArtifactViewer({ client, artifactId, variant, folders = [], onCh
   const [problem, setProblem] = useState<string>();
   const [renaming, setRenaming] = useState<string>();
   const [confirmPurge, setConfirmPurge] = useState(false);
+  const [zipping, setZipping] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -82,6 +84,18 @@ export function ArtifactViewer({ client, artifactId, variant, folders = [], onCh
     }).catch(error => { if (!cancelled) { setProblem(error instanceof Error ? error.message : String(error)); } });
     return () => { cancelled = true; };
   }, [client, artifact?.id, artifact?.currentVersion, shown]);
+
+  async function downloadZip(title: string, from: ArtifactView): Promise<void> {
+    setZipping(true);
+    try {
+      saveFile(await zipArtifact(client, from, from.files ?? []), zipName(title), 'application/zip');
+      setProblem(undefined);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
+      setZipping(false);
+    }
+  }
 
   async function act(action: () => Promise<ArtifactDetail | undefined>): Promise<void> {
     try {
@@ -151,7 +165,10 @@ export function ArtifactViewer({ client, artifactId, variant, folders = [], onCh
             </select>
           ) : null}
           {pageUrl ? <a className={styles.button} href={pageUrl} target="_blank" rel="noopener noreferrer">Open in new tab</a> : null}
-          {pageUrl ? <a className={styles.button} href={pageUrl} download={view?.entry.split('/').pop()}>Download</a> : null}
+          {/* A bundle of several files downloads whole, as a zip. */}
+          {view && (view.files?.length ?? 0) > 1 ? (
+            <button type="button" className={styles.button} disabled={zipping} onClick={() => void downloadZip(artifact.title, view)}>{zipping ? 'Zipping…' : 'Download zip'}</button>
+          ) : pageUrl ? <a className={styles.button} href={pageUrl} download={view?.entry.split('/').pop()}>Download</a> : null}
           {onOpenSession && artifact.sessionId ? <button type="button" className={styles.button} onClick={() => onOpenSession(artifact)}>Open session</button> : null}
           {variant === 'pane' && !deleted ? (
             <button type="button" className={styles.dangerButton} onClick={() => void act(async () => { await deleteArtifact(client, artifact.id); return load(); })}>Delete</button>

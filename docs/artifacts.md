@@ -175,7 +175,7 @@ The library lives on the workspace host, like profiles, sessions, and projects. 
 | POST | `/v1/artifacts/:id/undelete` | restores it from Recently deleted |
 | POST | `/v1/artifacts` | `{ runId, output, title, kind?, folder? }`: Save as artifact from a run output |
 | POST | `/v1/artifacts/:id/restore` | `{ version }`: adds a copy of that version as the newest |
-| POST | `/v1/artifacts/:id/view` | `{ version? }`: returns `{ url, expiresAt }` for a view ticket |
+| POST | `/v1/artifacts/:id/view` | `{ version? }`: returns a view ticket (`path`, `entryPath`, `entry`, `kind`, `version`, `files`, `expiresAt`). The Web viewer zips a bundle of several files from these for download |
 | GET | `/v1/artifact-views/:ticket/*` | the version's files, under the sandbox CSP; no bearer needed |
 | GET, POST | `/v1/artifact-folders` | list and create folders |
 | PATCH, DELETE | `/v1/artifact-folders/:id` | rename, reorder, set `keepLatest`; delete makes its artifacts Unfiled |

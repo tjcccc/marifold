@@ -150,7 +150,12 @@ test('Connection switches the local Web shell between named Marifold servers', a
   await expect(page.getByText('Remote fixture', { exact: true })).toBeVisible();
 
   await page.goto('/agent/remote-only/session-download');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download home-desktop.png' }).click()]);
+  // The paired guest of an earlier test may still hold this session.
+  const openHere = page.getByRole('button', { name: 'Open here' });
+  const downloadButton = page.getByRole('button', { name: 'Download home-desktop.png' });
+  await expect(openHere.or(downloadButton)).toBeVisible();
+  if (await openHere.isVisible()) { await openHere.click(); }
+  const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
   expect(download.url()).toMatch(/^http:\/\/127\.0\.0\.1:32142\/v1\/downloads\/[a-f0-9]{48}$/);
   expect(await download.failure()).toBeNull();
   await expect(page.getByRole('img', { name: 'home-desktop.png' })).toBeVisible();

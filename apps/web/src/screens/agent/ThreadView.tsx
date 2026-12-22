@@ -8,7 +8,7 @@ import { CopyButton } from '../../components/CopyButton';
 import { ImagePreviewDialog } from '../../components/ImagePreviewDialog';
 import type { PreviewImage } from '../../components/ImagePreviewDialog';
 import type { RunApprovalAction, UserInputSubmission } from '../../api/types';
-import { splitLeading } from '../../lib/commandSyntax';
+import { highlightMessage } from '../../lib/commandSyntax';
 import { formatCostUSD, formatDuration, formatRunDuration, formatTokens, formatBytes } from '../../lib/format';
 import { artifactForSandboxHref, ARTIFACT_UNAVAILABLE_NOTICE } from '../../lib/runArtifacts';
 import { useArtifactDownloads } from './useArtifactDownloads';
@@ -607,12 +607,7 @@ function formatResponseMeta(duration: string, usage?: ResponseMetaState['usage']
 /** A user bubble with the leading `$skill` token highlighted (mirrors the
  * composer). Non-skill messages render as plain text. */
 function renderUserText(text: string): ReactNode {
-  const { token, rest } = splitLeading(text);
-  if (!token) { return text; }
-  return (
-    <>
-      <span className={styles.skillToken}>{token}</span>
-      {rest}
-    </>
-  );
+  return highlightMessage(text).map((part, index) => part.token
+    ? <span key={index} className={styles.skillToken}>{part.text}</span>
+    : part.text);
 }

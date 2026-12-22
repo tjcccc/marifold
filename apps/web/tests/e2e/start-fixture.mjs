@@ -10,6 +10,9 @@ import { createMarifoldService } from '../../../../packages/service/dist/index.j
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../../..');
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'marifold-playwright-'));
+// Run outputs, device keys and the rest of marifold's home are disposable too.
+process.env.HOME = path.join(stateDir, 'home');
+fs.mkdirSync(process.env.HOME);
 const profilesDir = path.join(stateDir, 'profiles');
 const profileDir = path.join(profilesDir, 'default');
 fs.mkdirSync(profileDir, { recursive: true });
@@ -156,7 +159,6 @@ let closing = false;
 async function close() {
   if (closing) { return; }
   closing = true;
-  fs.rmSync(artifactDirectory, { recursive: true, force: true });
   await remoteServer.close().catch(() => undefined);
   await server.close().catch(() => undefined);
   bridgeServer.closeAllConnections(); bridgeServer.close();

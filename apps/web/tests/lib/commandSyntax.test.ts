@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leadingToken, menuQuery, parseCommand, splitLeading, WEB_COMMANDS } from '../../src/lib/commandSyntax';
+import { leadingToken, menuQuery, parseCommand, highlightMessage, WEB_COMMANDS } from '../../src/lib/commandSyntax';
 
 describe('commandSyntax', () => {
   it('detects leading $skill and /command tokens at a word boundary', () => {
@@ -24,10 +24,13 @@ describe('commandSyntax', () => {
     expect(menuQuery('hello')).toBeUndefined();
   });
 
-  it('splitLeading separates the token for highlighting', () => {
-    expect(splitLeading('/new')).toEqual({ token: '/new', rest: '' });
-    expect(splitLeading('$translate hola')).toEqual({ token: '$translate', rest: ' hola' });
-    expect(splitLeading('plain text')).toEqual({ rest: 'plain text' });
+  it('highlights every mention in a message, without its punctuation', () => {
+    const tokens = (text: string) => highlightMessage(text).filter(part => part.token).map(part => part.text);
+    expect(tokens('@painter, ask @dev_test\'s bot and @小明，then @[My Report]. Mail a@b.com.')).toEqual(['@painter', '@dev_test', '@小明', '@[My Report]']);
+    expect(tokens('$translate @"Home Mac" hola')).toEqual(['$translate', '@"Home Mac"']);
+    // Only a leading skill or command is one.
+    expect(tokens('use this and /or $that')).toEqual([]);
+    expect(highlightMessage('hi @a.b.').map(part => part.text).join('')).toBe('hi @a.b.');
   });
 
   it('parseCommand parses /name and args, ignoring paths and plain text', () => {

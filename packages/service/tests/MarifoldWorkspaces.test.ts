@@ -91,6 +91,7 @@ describe('device-hosted workspaces', () => {
       const view = (await p.guest.inject({ method: 'POST', url: `${p.prefix}/v1/artifacts/${page.id}/view`, payload: {} })).json();
       expect(view).toMatchObject({ entry: 'index.html', kind: 'html', version: 1 });
       expect(view.entryPath).toBe(`${view.path}index.html`);
+      expect(view.files).toContain('index.html');
 
       // The guest's own ticket, served without its token to the sandboxed frame.
       const frame = { origin: 'null', host: '127.0.0.1:32141' };

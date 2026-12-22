@@ -298,6 +298,7 @@ export {
   type SessionReplaceResult,
   type SessionTruncateResult,
 } from './sessions/SessionResolver';
+export { hasLiveSessionClaims, prepareSessionRepair, type SessionRepair, type SessionRepairOptions } from './sessions/SessionRepair';
 export type { ResponseMetrics } from './sessions/ResponseMetrics';
 export {
   SKILL_SCHEMA_ID,

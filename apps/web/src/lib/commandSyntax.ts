@@ -51,11 +51,21 @@ export function artifactQuery(text: string, caret = text.length): { query: strin
   return undefined;
 }
 
+/** A highlighted name stops before punctuation (`@painter,`, `@小明，`), as
+ * routing does: ASCII names end at their last name character. */
+const NAME = String.raw`[A-Za-z0-9_](?:[\w.-]*[A-Za-z0-9_-])?|(?:(?![，。；：！？、（）「」《》“”‘’])\P{ASCII})+`;
+const INLINE_TOKEN = new RegExp(String.raw`(^|\s)(@(?:\[[^\]\r\n]+\]|"[^"\r\n]+"|${NAME})|[$/][a-zA-Z0-9][\w-]*(?=\s|$))`, 'gu');
+
+export interface TextPart {
+  text: string;
+  token?: boolean;
+}
+
 /** Preserve all characters while highlighting inline composer tokens. */
-export function highlightTokens(text: string): Array<{ text: string; token?: boolean }> {
-  const parts: Array<{ text: string; token?: boolean }> = [];
+export function highlightTokens(text: string): TextPart[] {
+  const parts: TextPart[] = [];
   let end = 0;
-  for (const match of text.matchAll(/(^|\s)(@(?:\[[^\]\r\n]+\]|"[^"\r\n]+"|[^\s"[][^\s"]*)|[$/][a-zA-Z0-9][\w-]*)(?=\s|$)/g)) {
+  for (const match of text.matchAll(INLINE_TOKEN)) {
     const start = match.index! + match[1].length;
     parts.push({ text: text.slice(end, start) }, { text: match[2], token: true });
     end = start + match[2].length;
@@ -64,10 +74,15 @@ export function highlightTokens(text: string): Array<{ text: string; token?: boo
   return parts;
 }
 
-/** Split a message into its leading token and the remainder, for highlighting. */
-export function splitLeading(text: string): { token?: string; rest: string } {
-  const lead = leadingToken(text);
-  return lead ? { token: lead.token, rest: text.slice(lead.token.length) } : { rest: text };
+/** A sent message: every `@` mention, and a `$skill`/`/command` only where it
+ * starts the message (later ones are ordinary text, such as `and /or`). */
+export function highlightMessage(text: string): TextPart[] {
+  let offset = 0;
+  return highlightTokens(text).map(part => {
+    const at = offset;
+    offset += part.text.length;
+    return part.token && at > 0 && !part.text.startsWith('@') ? { text: part.text } : part;
+  });
 }
 
 /** Parse a `/command [args]` line. undefined when the text isn't a command

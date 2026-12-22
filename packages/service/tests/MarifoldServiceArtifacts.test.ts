@@ -59,6 +59,7 @@ describe('artifact routes', () => {
     try {
       const view = (await server.inject({ method: 'POST', url: `/v1/artifacts/${page.id}/view`, headers: auth, payload: {} })).json();
       expect(view).toMatchObject({ entry: 'index.html', kind: 'html', version: 1 });
+      expect(view.files).toEqual(seed.get(page.id)?.files.map(file => file.path));
       expect(seed.get(page.id)?.seen).toBe(true);
 
       const frame = { origin: 'null', host: '127.0.0.1:32140' };
