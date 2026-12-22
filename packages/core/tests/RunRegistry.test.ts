@@ -680,3 +680,20 @@ describe('RunRegistry', () => {
     }
   });
 });
+
+describe('a run that cannot start', () => {
+  it('reports the marifold error itself, and marks only unexpected failures as such', async () => {
+    const codes: Array<[string, string]> = [];
+    for (const failure of [new MarifoldError('SESSION_BUSY', 'A task is already running.'), new Error('boom')]) {
+      const registry = new RunRegistry({
+        runtime: { createAgentRunner: () => { throw failure; }, defaultProfile: () => 'default' },
+      } as unknown as RunRegistryOptions);
+      registries.push(registry);
+      const run = registry.start({ objective: 'hi' });
+      for await (const { event } of registry.events(run.id)) {
+        if (event.type === 'error') { codes.push([event.code, event.message]); }
+      }
+    }
+    expect(codes).toEqual([['SESSION_BUSY', 'A task is already running.'], ['RUN_PUMP_FAILED', 'Error: boom']]);
+  });
+});

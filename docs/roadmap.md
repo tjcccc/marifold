@@ -31,7 +31,7 @@ The Web UI is the primary client until Projects, Artifacts, SkillApps, and Workf
 - **Artifacts**: model-made pages (HTML or Markdown bundles) in one artifact library with folders, made by any profile in any session, project, or schedule, rendered in a sandbox and updated in place as new versions by later replies; schedules can deliver into a folder (e.g. a daily AI News report). Design in [`artifacts.md`](artifacts.md). Its safe rendering surface is shared with SkillApps (design previews, typed results, file export), and an artifact can later become a SkillApp.
 - **SkillApp expansion**: conditional visibility, repeaters, typed artifacts, richer design/canvas previews, controlled file export, `$app-creator`, and approval-aware effectful actions.
 - **Workflow composition**: chain native profiles, Skills, Apps, models, and external-agent aliases into multi-step flows; the living direction and open questions are in [`workflow-plan.md`](workflow-plan.md).
-- **Web UI backlog**: `/v1/events` push channel to replace 10s run polling and profile rename/delete UI.
+- **Web UI backlog**: `/v1/events` push channel to replace 10s run polling .
 - **Bridge setup**: simplify installation and configuration, reducing manual steps for bringing a personal bridge online and pairing devices.
 - **Stable API contract** (ongoing, alongside the above): additive changes within `v1`, checked-in wire examples, and a reported service version (see Compatibility in [`service-api.md`](service-api.md)), so a later native client does not drift.
 - **Alias profiles** for Codex/Claude Code and other external agents.

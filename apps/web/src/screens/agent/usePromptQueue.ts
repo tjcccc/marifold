@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MarifoldApiError, type ApiClient } from '../../api/client';
 import { steerRun, withdrawSteering } from '../../api/runs';
-import { joinQueued, settleQueue, type QueuedPrompt } from '../../state/promptQueue';
+import { joinQueued, queuedArtifactIds, settleQueue, type QueuedPrompt } from '../../state/promptQueue';
 import { findRunItem } from '../../state/threadItems';
 import type { ThreadState } from '../../state/thread';
 
 export interface PromptQueue {
   queued: QueuedPrompt[];
   /** Queue on `runId` as guidance, or for the next message without one. */
-  enqueue: (text: string, runId?: string) => Promise<boolean>;
+  enqueue: (text: string, runId?: string, artifactIds?: string[]) => Promise<boolean>;
   withdraw: (id: string) => void;
 }
 
@@ -21,7 +21,7 @@ export function usePromptQueue(
   client: ApiClient,
   thread: ThreadState,
   busy: boolean,
-  send: (text: string) => Promise<boolean>,
+  send: (text: string, artifactIds: string[]) => Promise<boolean>,
   onError: (error: unknown) => void,
 ): PromptQueue {
   const [queued, setQueued] = useState<QueuedPrompt[]>([]);
@@ -41,13 +41,13 @@ export function usePromptQueue(
     if (busy || flushing.current || queued.length === 0 || queued.some(item => item.runId)) { return; }
     flushing.current = true;
     setQueued([]);
-    void sendRef.current(joinQueued(queued)).finally(() => { flushing.current = false; });
+    void sendRef.current(joinQueued(queued), queuedArtifactIds(queued)).finally(() => { flushing.current = false; });
   }, [busy, queued]);
 
-  const enqueue = useCallback(async (text: string, runId?: string): Promise<boolean> => {
+  const enqueue = useCallback(async (text: string, runId?: string, artifactIds?: string[]): Promise<boolean> => {
     const id = `queued_${++nextId}`;
     if (!runId) {
-      setQueued(current => [...current, { id, text }]);
+      setQueued(current => [...current, { id, text, ...(artifactIds?.length ? { artifactIds } : {}) }]);
       return true;
     }
     const baseline = findRunItem(threadRef.current, runId)?.run.steering.length ?? 0;

@@ -24,6 +24,7 @@ export interface ProfileSettingsPageProps {
   onBrowseFolders?: (folder: string) => Promise<HomeFolderListing>;
   onRevokeSensitiveRead: (grant: string) => void;
   onMemoryAction: (id: string, mode: 'forget' | 'delete' | 'restore') => void;
+  onRename?: (to: string) => void;
   onDelete?: () => void;
   deleteDisabledReason?: string;
   /** Rendered avatar (the screen owns client wiring); falls back to initials. */
@@ -60,6 +61,8 @@ export function ProfileSettingsPage(props: ProfileSettingsPageProps) {
   const [removeOpen, setRemoveOpen] = useState(false);
   const [forgottenOpen, setForgottenOpen] = useState(false);
   const [removeName, setRemoveName] = useState('');
+  /** The new name while renaming; undefined when not. */
+  const [renameTo, setRenameTo] = useState<string>();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const removeTriggerRef = useRef<HTMLButtonElement>(null);
@@ -73,6 +76,7 @@ export function ProfileSettingsPage(props: ProfileSettingsPageProps) {
   useEffect(() => {
     setRemoveOpen(false);
     setRemoveName('');
+    setRenameTo(undefined);
   }, [detail.name]);
 
   useEffect(() => {
@@ -187,7 +191,46 @@ export function ProfileSettingsPage(props: ProfileSettingsPageProps) {
         <div className={styles.card}>
           <div className={styles.rowLine}>
             <span className={styles.rowLabel}>Profile name</span>
-            <code className={styles.profileName}>{detail.name}</code>
+            {renameTo === undefined ? (
+              <div className={styles.fieldEdit}>
+                <code className={styles.profileName}>{detail.name}</code>
+                {props.onRename && detail.name !== 'default' ? (
+                  <button type="button" className={styles.saveAction} disabled={busy} onClick={() => setRenameTo(detail.name)}>
+                    Rename
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <form
+                className={styles.fieldEdit}
+                onSubmit={event => {
+                  event.preventDefault();
+                  if (!busy && renameTo.trim() && renameTo.trim() !== detail.name) { props.onRename?.(renameTo.trim()); }
+                }}
+              >
+                <input
+                  className={styles.input}
+                  aria-label="New profile name"
+                  autoFocus
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  maxLength={32}
+                  value={renameTo}
+                  disabled={busy}
+                  onChange={event => setRenameTo(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') { setRenameTo(undefined); }
+                  }}
+                />
+                <button type="submit" className={styles.saveAction} disabled={busy || !renameTo.trim() || renameTo.trim() === detail.name}>
+                  Save
+                </button>
+                <button type="button" className={styles.saveAction} disabled={busy} onClick={() => setRenameTo(undefined)}>
+                  Cancel
+                </button>
+              </form>
+            )}
           </div>
           <div className={styles.rowLine}>
             <label className={styles.rowLabel} htmlFor="profile-display-name">Display name</label>
@@ -232,7 +275,7 @@ export function ProfileSettingsPage(props: ProfileSettingsPageProps) {
           ) : null}
         </div>
         <div className={styles.groupHint}>
-          New profile names use lowercase letters, numbers, underscores, and hyphens. Display names are shown throughout the Web UI; blank uses the profile name.
+          New profile names use lowercase letters, numbers, underscores, and hyphens. Display names are shown throughout the Web UI; blank uses the profile name. Renaming a profile keeps its conversations, memories, and agent computer account.
         </div>
       </section>
 

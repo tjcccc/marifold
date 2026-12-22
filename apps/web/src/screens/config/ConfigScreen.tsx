@@ -20,7 +20,6 @@ import {
   createProfileWithSetup,
   deleteAvatar,
   deleteMemory,
-  deleteProfile,
   getProfile,
   listHomeFolders,
   listMemories,
@@ -46,6 +45,7 @@ import type { ConfigSection, Route } from '../../lib/route';
 import { MOBILE_QUERY, useMediaQuery } from '../../lib/useMediaQuery';
 import type { ThemePreference } from '../../theme/theme';
 import { ModelsPage } from './ModelsPage';
+import { useProfileActions } from './useProfileActions';
 import { AgentDefaultsPage } from './AgentDefaultsPage';
 import { AppearancePage } from './AppearancePage';
 import { ProfileSettingsPage } from './ProfileSettingsPage';
@@ -327,23 +327,19 @@ export function ConfigScreen({
     }
   }
 
-  const removeSelectedProfile = useCallback(async () => {
-    if (!item) { return; }
-    setBusy(true);
-    try {
-      await deleteProfile(client, item);
-      setProfiles(current => current.filter(profile => profile.name !== item));
-      setDetail(undefined);
-      setMemories([]);
-      setProblem(undefined);
-      setMobileLevel('items');
-      go('profiles');
-    } catch (error) {
-      handleError(error);
-    } finally {
-      setBusy(false);
-    }
-  }, [client, go, handleError, item]);
+  const profileActions = useProfileActions({
+    client,
+    item,
+    setBusy,
+    setProfiles,
+    setConfig,
+    onError: handleError,
+    onGone: useCallback(() => { setDetail(undefined); setMemories([]); setProblem(undefined); }, []),
+    onDone: useCallback((name?: string) => {
+      if (!name) { setMobileLevel('items'); }
+      go('profiles', name);
+    }, [go]),
+  });
 
   const removeSelectedProvider = useCallback(async () => {
     if (!item) { return; }
@@ -635,7 +631,8 @@ export function ConfigScreen({
                   .catch(handleError)
                   .finally(() => setBusy(false));
               }}
-              onDelete={() => void removeSelectedProfile()}
+              onRename={to => void profileActions.rename(to)}
+              onDelete={() => void profileActions.remove()}
               deleteDisabledReason={
                 detail.name === config?.default.profile
                   ? 'Choose another default profile before removing this one.'

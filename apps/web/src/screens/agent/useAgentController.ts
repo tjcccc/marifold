@@ -236,7 +236,7 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
     [onUnauthorized],
   );
   const [deep, setDeep] = useGlobalDeep(client, handleError);
-  const promptQueue = usePromptQueue(client, thread, sending || chatResponding || activeRun(thread) !== undefined, text => sendMessage(text), handleError);
+  const promptQueue = usePromptQueue(client, thread, sending || chatResponding || activeRun(thread) !== undefined, (text, artifactIds) => sendMessage(text, { artifactIds }), handleError);
 
   const rememberPersistedSessionIds = useCallback((ids: Iterable<string>) => {
     setPersistedSessionIds(current => {
@@ -675,15 +675,17 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
 
       const running = activeRun(threadRef.current);
       if (running) {
-        if (/(^|\s)@/.test(trimmed)) {
+        if (/(^|\s)@(?!\[)/.test(trimmed)) {
           dispatch({ type: 'notice', tone: 'warn', text: project
             ? 'Wait for this reply to finish, or stop it, before addressing a profile or an @device.'
             : 'Wait for this run to finish, or stop it, before starting a task on an @device.' });
           return false;
         }
-        return promptQueue.enqueue(trimmed, running.runId);
+        // `@[Title]` is an artifact; a run's are fixed at start, so it waits for the next one.
+        const namesArtifact = Boolean(options.artifactIds?.length) || /(^|\s)@\[/.test(trimmed);
+        return promptQueue.enqueue(trimmed, namesArtifact ? undefined : running.runId, options.artifactIds);
       }
-      if (chatResponding) { return promptQueue.enqueue(trimmed); }
+      if (chatResponding) { return promptQueue.enqueue(trimmed, undefined, options.artifactIds); }
 
       // In a project the host picks who answers; the preview sends the request's
       // model settings and skill to that profile.

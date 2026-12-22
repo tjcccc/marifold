@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinQueued, settleQueue, type QueuedPrompt } from '../../src/state/promptQueue';
+import { joinQueued, queuedArtifactIds, settleQueue, type QueuedPrompt } from '../../src/state/promptQueue';
 import { emptyCard } from '../../src/state/threadItems';
 import { createThreadState, type ThreadState } from '../../src/state/thread';
 
@@ -25,6 +25,14 @@ describe('prompt queue', () => {
     const settled = settleQueue(queued, threadWith(['shorter', 'shorter'], 'cancelled'));
     expect(settled).toEqual([{ id: 'b', text: 'shorter' }, { id: 'c', text: 'after the reply' }]);
     expect(joinQueued(settled)).toBe('shorter\n\nafter the reply');
+  });
+
+  it('sends the picked artifacts of every queued prompt once', () => {
+    expect(queuedArtifactIds([
+      { id: 'a', text: 'x', artifactIds: ['one', 'two'] },
+      { id: 'b', text: 'y' },
+      { id: 'c', text: 'z', artifactIds: ['two'] },
+    ])).toEqual(['one', 'two']);
   });
 
   it('returns the same queue when nothing changed', () => {

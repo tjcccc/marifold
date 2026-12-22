@@ -10,6 +10,8 @@ export interface QueuedPrompt {
   runId?: string;
   /** The service's id for the queued note, to withdraw it. */
   steeringId?: string;
+  /** Artifacts picked with `@[`; only a new message can carry them. */
+  artifactIds?: string[];
   /** The run's steering count when this was queued: later entries can be it. */
   baseline?: number;
 }
@@ -32,7 +34,7 @@ export function settleQueue(queue: QueuedPrompt[], thread: ThreadState): QueuedP
       cursors.set(item.runId, read + 1);
       changed = true;
     } else if (card.status !== 'running') {
-      next.push({ id: item.id, text: item.text });
+      next.push({ id: item.id, text: item.text, ...(item.artifactIds ? { artifactIds: item.artifactIds } : {}) });
       changed = true;
     } else {
       next.push(item);
@@ -44,4 +46,9 @@ export function settleQueue(queue: QueuedPrompt[], thread: ThreadState): QueuedP
 /** Leftover prompts go out together, in the order they were typed. */
 export function joinQueued(queue: QueuedPrompt[]): string {
   return queue.map(item => item.text).join('\n\n');
+}
+
+/** The artifacts picked across the prompts that go out together. */
+export function queuedArtifactIds(queue: QueuedPrompt[]): string[] {
+  return [...new Set(queue.flatMap(item => item.artifactIds ?? []))];
 }

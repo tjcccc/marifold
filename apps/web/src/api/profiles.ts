@@ -123,6 +123,11 @@ export async function setProfilePinned(
   return body.profiles;
 }
 
+/** Rename a profile; its sessions, records and computer account follow. */
+export async function renameProfile(client: ApiClient, name: string, to: string): Promise<void> {
+  await client.request('POST', `/v1/profiles/${encodeURIComponent(name)}/rename`, { to });
+}
+
 /** Remove profile files/memories/skills/avatar. Session history remains stored. */
 export async function deleteProfile(client: ApiClient, name: string): Promise<void> {
   await client.request(

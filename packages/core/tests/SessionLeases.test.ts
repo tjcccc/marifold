@@ -157,3 +157,19 @@ it('keeps a lease taken over during work when that work ends', () => {
     expect(() => other.acquire('session', 'local.terminal')).toThrow('in use');
   } finally { leases.close(); other.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+it('gives up its running work\'s claim when it closes, so a restarted process can run there', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marifold-leases-'));
+  const stopping = new SessionLeases(path.join(dir, 'leases.db'));
+  const restarted = new SessionLeases(path.join(dir, 'leases.db'));
+  try {
+    const release = stopping.hold('session', 'app');
+    expect(() => restarted.hold('session', 'app')).toThrow('already running');
+    stopping.close();
+    const held = restarted.hold('session', 'app');
+    release(); // The aborted run ending late leaves the new claim alone.
+    const third = new SessionLeases(path.join(dir, 'leases.db'));
+    expect(() => third.hold('session', 'app')).toThrow('already running');
+    held();
+  } finally { stopping.close(); restarted.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

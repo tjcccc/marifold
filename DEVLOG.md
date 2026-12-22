@@ -2,6 +2,19 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
+## 2026-12-22 — Unreleased — Small fixes: queued artifacts, busy error, profile rename
+
+- **Web**: a prompt typed during a reply keeps the artifacts picked with `@[`; during an agent run such a message waits for the next turn (it was refused with the `@device` warning, since `@[` matched as a mention).
+- **Core** (`RunRegistry`): a run that cannot start reports its `MarifoldError` code and message (`SESSION_BUSY`) instead of `RUN_PUMP_FAILED: MarifoldError: …`.
+- **Web**: Settings › Profiles renames a profile (the existing service route); not offered for `default`.
+- Validation: lint, typecheck, build; all package tests (core 711, web 313, service 117, TUI 150, CLI 36, client 14, bridge 7). Rename and the queued-artifact path were not tried in a browser.
+
+## 2026-12-22 — Unreleased — A restart no longer locks the session
+
+- **Fix** (`SessionLeases.close`): a stopping process released client leases but kept its run claims, so the restarted service answered `SESSION_BUSY` in a session that had a run for up to a minute.
+- Validation: lint, typecheck, build; all package tests. Reproduced before the fix and gone after it with a real background service in a temp `HOME` (mock model that never replies, `service restart` during the run).
+- Open: a killed or crashed process, or a shutdown forced after its grace period, still holds the claim until it expires.
+
 ## 2026-12-22 — v0.109.0 — Agent computer: moves, image reuse, preparation
 
 - **Why**: the user moved to a new Mac with a different user name. The containers and `~/.marifold` came over, but Settings showed the agent computer as not created (its ID was a hash of the config path); once found, the first command sat for minutes on a silent image build, which then failed on one `502` among 495 packages.

@@ -79,6 +79,21 @@ function renderPage(overrides: Partial<ProfileSettingsPageProps> = {}, expandAdv
 }
 
 describe('ProfileSettingsPage', () => {
+  it('renames a profile to a different name, and never offers it for the default', () => {
+    const onRename = vi.fn();
+    renderPage({ onRename }, false);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    const input = screen.getByLabelText('New profile name');
+    fireEvent.submit(input);
+    expect(onRename).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: ' editor ' } });
+    fireEvent.submit(input);
+    expect(onRename).toHaveBeenCalledWith('editor');
+    cleanup();
+    renderPage({ onRename, detail: { ...detail, name: 'default' } }, false);
+    expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
+  });
+
   it('renders identity, model, memory entries, and resolved permissions', () => {
     renderPage();
     expect(screen.getByText('Writing Partner')).toBeTruthy();

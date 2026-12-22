@@ -159,8 +159,13 @@ export class SessionLeases {
     if (this.held.get(sessionId) === owner) { this.held.delete(sessionId); }
   }
 
+  /** For a process that is stopping: give up its run claims too, so a restart
+   * does not find its own sessions locked until they expire. */
   close(): void {
-    for (const pin of this.pinned.values()) { clearInterval(pin.timer); }
+    for (const [id, pin] of this.pinned) {
+      clearInterval(pin.timer);
+      this.releaseRun(id);
+    }
     this.pinned.clear();
     for (const [id, owner] of this.held) { this.release(id, owner); }
   }

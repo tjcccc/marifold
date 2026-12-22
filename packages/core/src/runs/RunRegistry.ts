@@ -546,7 +546,9 @@ export class RunRegistry {
       // AgentRunner catches its own errors; reaching here means the generator
       // itself blew up. Surface it on the stream and close out the run.
       this.log?.(`Run ${run.id} failed: ${String(error)}`);
-      this.append(run, { type: 'error', code: 'RUN_PUMP_FAILED', message: String(error) });
+      this.append(run, error instanceof MarifoldError
+        ? { type: 'error', code: error.code, message: error.message }
+        : { type: 'error', code: 'RUN_PUMP_FAILED', message: String(error) });
       this.append(run, { type: 'done', taskId: run.taskId ?? '', status: 'failed' });
     } finally {
       // The next speaker starts once this runner released the session; one
