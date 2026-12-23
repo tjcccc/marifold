@@ -21,7 +21,16 @@ export async function getConfig(client: ApiClient): Promise<PublicConfig> {
   return body.config;
 }
 
+export interface ModelModes {
+  dailyDeep: boolean;
+  workDeep: boolean;
+  startInWork: boolean;
+  workModel?: string;
+}
+
 export interface ModelsView {
+  modes?: ModelModes;
+  controls?: Record<string, 'levels' | 'switch'>;
   default: { provider?: string; model?: string };
   options: string[];
   /** Options the Deep switch changes; absent from older services. */

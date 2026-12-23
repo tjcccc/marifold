@@ -1,5 +1,6 @@
 import { composerTokenBefore } from '@marifold/client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { useModelMode } from './useModelMode';
 import type { SkillHint } from '../../api/misc';
 import { ImagePreviewDialog } from '../../components/ImagePreviewDialog';
 import type { PreviewImage } from '../../components/ImagePreviewDialog';
@@ -19,8 +20,7 @@ export interface InputBarProps {
   responding: boolean;
   disabled?: boolean;
   deep: boolean;
-  /** False when Deep cannot change the selected model: the pill is hidden. */
-  deepAvailable?: boolean;
+  mode?: ReturnType<typeof useModelMode>['mode'];
   onToggleDeep: () => void;
   modelOptions: string[];
   /** undefined = Auto (profile/config default). */
@@ -55,7 +55,7 @@ export interface InputBarProps {
   onWithdrawQueued?: (id: string) => void;
 }
 
-/** The composer (design 1a): attach +, textarea, Deep pill, model chip,
+/** The composer (design 1a): attach +, textarea, mode picker, model chip,
  * marigold send. `$skill` is highlighted inline and autocompleted from a
  * keyboard-navigable menu; files arrive via the picker or paste. */
 export function InputBar(props: InputBarProps) {
@@ -428,16 +428,22 @@ export function InputBar(props: InputBarProps) {
             <span className={styles.recipient} title="Answers this message">→ {recipient.speakers.join(', ')}</span>
           ) : null}
           <div className={styles.controls}>
-            {props.deepAvailable === false ? null : (
-              <button
-                className={props.deep ? styles.pillActive : styles.pill}
-                title="Deeper reasoning for all profiles (slower)"
-                onClick={props.onToggleDeep}
-              >
-                Deep
-              </button>
-            )}
-            <ModelChip options={props.modelOptions} choice={props.modelChoice} onSelect={props.onSelectModel} />
+            {props.mode && <label className={styles.modelChip}>
+              <span>{props.mode.custom ? 'Custom' : props.mode.work ? 'Work' : 'Daily'}</span>
+              <span aria-hidden>⌄</span>
+              <select aria-label="Conversation mode" className={styles.modelSelect}
+                value={props.mode.custom ? 'custom' : props.mode.work ? 'work' : 'daily'}
+                onChange={event => props.mode?.select(event.target.value === 'work')}>
+                {props.mode.custom && <option disabled value="custom">Custom</option>}
+                <option value="daily">Daily</option>
+                <option value="work">Work</option>
+              </select>
+            </label>}
+            <ModelChip options={props.modelOptions} choice={props.modelChoice} effective={props.mode?.effective} onSelect={props.onSelectModel} />
+            {props.mode?.control && <button className={styles.pill} onClick={props.onToggleDeep}
+              title="Change reasoning effort for this conversation">
+              {props.mode.control === 'levels' ? (props.deep ? 'Medium' : 'Light') : (props.deep ? 'Thinking on' : 'Thinking off')}
+            </button>}
             {props.responding ? (
               <button
                 className={styles.stop}
@@ -518,23 +524,27 @@ function officeKindLabel(kind: OfficeFileKind): string {
 function ModelChip({
   options,
   choice,
+  effective,
   onSelect,
 }: {
   options: string[];
   choice?: string;
+  effective?: string;
   onSelect: (choice?: string) => void;
 }) {
   const AUTO = '__auto__';
   return (
-    <label className={styles.modelChip} title="Model for this message">
-      <span>{choice ?? 'Auto'}</span>
+    <label className={styles.modelChip} title={effective ?? 'Model for this conversation'}>
+      <span>{effective ?? choice ?? 'Auto'}</span>
       <span aria-hidden>⌄</span>
       <select
+        aria-label="Conversation model"
         className={styles.modelSelect}
         value={choice ?? AUTO}
         onChange={event => onSelect(event.target.value === AUTO ? undefined : event.target.value)}
       >
-        <option value={AUTO}>Auto — profile default</option>
+        <option value={AUTO}>Use mode or profile default</option>
+        {choice && !options.includes(choice) && <option value={choice}>{choice}</option>}
         {options.map(option => (
           <option key={option} value={option}>
             {option}

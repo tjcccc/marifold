@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SessionResolver } from '@marifold/core';
+import { ConfigLoader, SessionResolver } from '@marifold/core';
 import { createMarifoldService } from '../src';
 import { cleanupTempDirs, fixtureLoadedConfig, tempDir } from './helpers';
 
@@ -330,6 +330,28 @@ describe('config editing routes', () => {
       await server.close();
       sessions.close();
     }
+  });
+
+  it('round trips mode settings and clears the Work reference when its model is removed', async () => {
+    const loadedConfig = fixtureLoadedConfig(tempDir());
+    const server = createMarifoldService({ loadedConfig, scheduler: false });
+    const patch = (key: string, value: string) => server.inject({ method: 'PATCH', url: '/v1/config', payload: { key, value } });
+    try {
+      expect((await patch('models.work_model', 'unknown/model')).statusCode).toBe(400);
+      const payload = { provider: 'ollama', model: 'gpt-oss:20b' };
+      const added = await server.inject({ method: 'POST', url: '/v1/models', payload });
+      expect(added.json().controls).toEqual({ 'ollama/gemma4:e4b': 'switch', 'ollama/gpt-oss:20b': 'levels' });
+      expect(added.json().modes).toEqual({ startInWork: false, dailyDeep: false, workDeep: true });
+      await patch('models.work_model', 'ollama/gpt-oss:20b');
+      await patch('models.daily_deep', 'true');
+      await patch('models.work_deep', 'false');
+      await patch('models.start_in_work', 'true');
+      const reload = () => new ConfigLoader().load({ configPath: loadedConfig.configPath }).config;
+      expect(reload().models).toMatchObject({ workModel: 'ollama/gpt-oss:20b', startInWork: true, dailyDeep: true, workDeep: false });
+      expect(reload().default.deep).toBe(false);
+      await server.inject({ method: 'DELETE', url: '/v1/models', payload });
+      expect(reload().models.workModel).toBeUndefined();
+    } finally { await server.close(); }
   });
 
   it('model management: add/remove options and set the default; secrets stay off the wire', async () => {

@@ -44,6 +44,12 @@ export function deepReasoning(target: DeepTarget, deep: boolean): ReasoningConfi
   return undefined;
 }
 
+export function effortControl(target: DeepTarget): 'levels' | 'switch' | undefined {
+  if (!supportsDeep(target)) { return undefined; }
+  return usesResponsesEffort(target) || EFFORT_CHAT_PROVIDERS.has(target.providerName)
+    || (target.providerType === 'ollama' && OLLAMA_LEVEL_MODELS.test(target.model)) ? 'levels' : 'switch';
+}
+
 /** Whether the Deep switch changes anything for this provider and model. */
 export function supportsDeep(target: DeepTarget): boolean {
   if (target.rejected) { return false; }

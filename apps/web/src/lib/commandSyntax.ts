@@ -108,7 +108,7 @@ export const WEB_COMMANDS: Suggestion[] = [
   { name: 'retry', usage: '/retry', description: 'Re-run your last message.' },
   { name: 'attach-original', usage: '/attach-original <prompt>', description: 'Send this message’s attached images without optimization.' },
   { name: 'new', usage: '/new', description: 'Start a fresh session.' },
-  { name: 'deep', usage: '/deep', description: 'Toggle Deep: deeper reasoning for all profiles.' },
+  { name: 'deep', usage: '/deep', description: 'Toggle reasoning effort for this conversation.' },
   { name: 'model', usage: '/model <id>', description: 'Set the session model, e.g. /model xai/grok-4.5.' },
   { name: 'stop', usage: '/stop', description: 'Cancel the running task.' },
   { name: 'remember', usage: '/remember <text>', description: 'Save a memory for this profile.' },

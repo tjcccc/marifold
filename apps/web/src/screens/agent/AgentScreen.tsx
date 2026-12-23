@@ -32,7 +32,6 @@ import { CatchUpBanner } from './CatchUpBanner';
 import { SessionArchivedBanner, SessionBlockedBanner } from './SessionBlockedBanner';
 import { InputBar } from './InputBar';
 import { AssetsSheetButton, AssetsToggle, ProjectAssets, ProjectAssetsSheet } from './ProjectAssets';
-import { useDeepAvailable } from './useGlobalDeep';
 import { ProfileSidebarContent } from './ProfileSidebar';
 import { ProjectSheet } from './ProjectSheet';
 import { ProjectSidebarContent } from './ProjectSidebar';
@@ -82,7 +81,6 @@ export function AgentScreen(props: AgentScreenProps) {
     finally { setProjectsLoading(false); }
   }, [props.client]);
   useEffect(() => { void refreshProjects(); }, [refreshProjects]);
-  const deepAvailable = useDeepAvailable(props.client, controller.modelChoice, controller.profileDetail?.settings);
   const appsCatalog = useAppsCatalog(props.client, props.onUnauthorized, props.appName);
   const mobile = useMediaQuery(MOBILE_QUERY);
   const assetsBeside = useMediaQuery(ASSETS_BESIDE_QUERY);
@@ -542,7 +540,7 @@ export function AgentScreen(props: AgentScreenProps) {
                 queued={controller.promptQueue.queued}
                 onWithdrawQueued={controller.promptQueue.withdraw}
                 deep={controller.deep}
-                deepAvailable={deepAvailable}
+                mode={controller.mode}
                 onToggleDeep={() => controller.setDeep(!controller.deep)}
                 modelOptions={controller.modelOptions}
                 modelChoice={controller.modelChoice}

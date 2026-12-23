@@ -80,10 +80,12 @@ export async function runAgentCommand(context: AgentCommandContext, { name, args
     case 'new':
       newSession();
       break;
-    case 'deep':
-      setDeep(!deep);
-      notify(`Deep ${deep ? 'off' : 'on'} for all profiles.`);
+    case 'deep': {
+      const next = args === 'on' || (args !== 'off' && !deep);
+      setDeep(next);
+      notify(`Deep ${next ? 'on' : 'off'} for this conversation.`);
       break;
+    }
     case 'model':
       if (args) {
         setModelChoice(args);

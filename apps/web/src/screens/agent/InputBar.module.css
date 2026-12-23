@@ -149,6 +149,7 @@
 }
 
 .controls {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -178,15 +179,12 @@
   color: var(--brand-text);
 }
 
-.pill,
-.pillActive {
+.pill {
+  white-space: nowrap;
   padding: 4px 12px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-}
-
-.pill {
   background: var(--surface-2);
   color: var(--text-2);
 }
@@ -195,12 +193,16 @@
   color: var(--text);
 }
 
-.pillActive {
-  background: var(--brand-tint);
-  color: var(--brand-text);
+.modelChip:first-child {
+  flex-shrink: 0;
+}
+
+.modelChip:focus-within {
+  outline: 2px solid var(--brand-fill);
 }
 
 .modelChip {
+  min-width: 0;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -224,6 +226,7 @@
 .modelSelect {
   position: absolute;
   inset: 0;
+  width: 100%;
   opacity: 0;
   cursor: pointer;
 }
@@ -366,13 +369,17 @@
     line-height: 22px;
   }
 
+  .controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .bottomRow,
   .controls {
     gap: 4px;
   }
 
   .pill,
-  .pillActive,
   .modelChip {
     min-height: 34px;
     padding: 6px 10px;
@@ -396,8 +403,7 @@
 }
 
 @media (max-width: 360px) {
-  .pill,
-  .pillActive {
+  .pill {
     padding-inline: 8px;
   }
 

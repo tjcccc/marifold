@@ -2,6 +2,12 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
+## 2026-12-23 — v0.111.0 — Daily and Work model presets
+
+- Web Settings → Models brings model setup, saved models and the default mode together. Daily and Work have separate reasoning preferences. The composer remembers manual overrides per conversation in the browser and respects profile pins.
+- Hosted and paired workspaces can save all four preset preferences while provider endpoints and credentials stay host-only. The user confirmed saving works from their laptop.
+- Validation included lint, workspace typechecks and builds, targeted core, Web and service tests, and an isolated host and guest using a loopback bridge. First-launch onboarding remains open.
+
 ## 2026-12-22 — v0.110.1 — Shared development guidance
 
 - Updated `AGENTS.md` with checkpoint conventions, CLI wording, architecture maintenance, and instructions for keeping local and cross-device tests isolated from personal data.

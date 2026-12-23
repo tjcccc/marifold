@@ -189,7 +189,7 @@ export {
   providerConfigFromRegistry,
 } from './config/ProviderRegistry';
 export type { ProviderRegistryEntry, ProviderRegistryKind } from './config/ProviderRegistry';
-export { supportsDeep } from './config/DeepReasoning';
+export { effortControl, supportsDeep } from './config/DeepReasoning';
 export { legacyDefaultThink, legacyThinkApps, migrateAppThink, migrateDefaultThink } from './config/DeepMigration';
 export type { DeepTarget } from './config/DeepReasoning';
 export { MarifoldError } from './errors/MarifoldError';

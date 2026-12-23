@@ -34,7 +34,7 @@ export function workspaceApiPath(method: string, raw: string): boolean {
   );
 }
 /** Shared configuration a paired device may change on the host. */
-const SHARED_CONFIG_KEY = /^(default\.|memory\.|agent\.|web_search\.(enabled|max_results|provider|api_key_env|scrape)$)/;
+const SHARED_CONFIG_KEY = /^(default\.|models\.(work_model|daily_deep|work_deep|start_in_work)$|memory\.|agent\.|web_search\.(enabled|max_results|provider|api_key_env|scrape)$)/;
 
 /** Host-device settings that stay with the host even though their routes are
  * shared: provider endpoints, credential references and service settings.

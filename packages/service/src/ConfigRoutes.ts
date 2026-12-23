@@ -7,7 +7,7 @@ import {
   type MarifoldRuntime,
   resolveAgentConfig,
   resolveWebSearchConfig,
-  supportsDeep,
+  effortControl,
 } from '@marifold/core';
 import { type JsonObject, objectBody, optionalStringField, requiredString, stringValue } from './Validation';
 
@@ -136,20 +136,29 @@ function parseProviderTypeField(value: unknown): (typeof PROVIDER_TYPES)[number]
 
 /** The GET /v1/models payload — returned by every model write for refresh-free clients. */
 function modelsView(loadedConfig: LoadedMarifoldConfig): JsonObject {
+  const { models, default: defaults, providers } = loadedConfig.config;
+  const choices = new Set(models.options);
+  if (defaults.provider && defaults.model) { choices.add(`${defaults.provider}/${defaults.model}`); }
+  const controls: Record<string, string> = {};
+  for (const option of choices) {
+    const slash = option.indexOf('/');
+    if (slash < 1) { continue; }
+    const providerName = option.slice(0, slash);
+    const control = effortControl({ providerName, providerType: providers[providerName]?.type, model: option.slice(slash + 1) });
+    if (control) { controls[option] = control; }
+  }
   return {
     ok: true,
-    default: {
-      provider: loadedConfig.config.default.provider,
-      model: loadedConfig.config.default.model,
+    default: { provider: defaults.provider, model: defaults.model },
+    options: [...models.options],
+    deepOptions: models.options.filter(option => controls[option] !== undefined),
+    controls,
+    modes: {
+      dailyDeep: models.dailyDeep ?? false,
+      workDeep: models.workDeep ?? true,
+      startInWork: models.startInWork ?? defaults.deep,
+      workModel: models.workModel,
     },
-    options: [...loadedConfig.config.models.options],
-    // Models the global Deep switch changes, so clients can hide it elsewhere.
-    deepOptions: loadedConfig.config.models.options.filter(option => {
-      const slash = option.indexOf('/');
-      const providerName = option.slice(0, slash);
-      const providerType = loadedConfig.config.providers[providerName]?.type;
-      return slash > 0 && supportsDeep({ providerName, providerType, model: option.slice(slash + 1) });
-    }),
   };
 }
 

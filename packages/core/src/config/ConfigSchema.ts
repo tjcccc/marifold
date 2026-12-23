@@ -38,6 +38,10 @@ export interface MarifoldPathsConfig {
 }
 
 export interface MarifoldModelsConfig {
+  workModel?: string;
+  dailyDeep?: boolean;
+  workDeep?: boolean;
+  startInWork?: boolean;
   options: string[];
 }
 

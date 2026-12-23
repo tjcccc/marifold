@@ -351,8 +351,10 @@ describe('ModelsPage', () => {
     const { ModelsPage } = await import('../../src/screens/config/ModelsPage');
     const onRemove = vi.fn(async () => {});
     const onSetDefault = vi.fn(async () => {});
+    const onModeChange = vi.fn(async () => {});
+    const onAdd = vi.fn(async () => {});
     const client = {
-      baseUrl: '',
+      baseUrl: '/v1/workspaces/home/api', serverUrl: '',
       request: async () => ({ provider: 'ollama', reachable: true, models: ['gemma4:e4b'], message: '' }),
       stream: async () => { throw new Error('unused'); },
       blob: async () => undefined,
@@ -360,19 +362,38 @@ describe('ModelsPage', () => {
     render(
       <ModelsPage
         client={client as never}
-        models={{ default: { provider: 'ollama', model: 'gemma4:e4b' }, options: ['ollama/gemma4:e4b', 'chatgpt/gpt-5.4-mini'] }}
+        models={{ default: { provider: 'ollama', model: 'gemma4:e4b' }, options: ['ollama/gemma4:e4b', 'chatgpt/gpt-5.4-mini'],
+          modes: { dailyDeep: false, workDeep: true, startInWork: false }, controls: { 'ollama/gemma4:e4b': 'switch' } }}
+        onConnect={vi.fn()}
+        onModeChange={onModeChange}
+        catalog={[{ name: 'ollama', label: 'Ollama', kind: 'local', type: 'ollama' }]}
         providers={['ollama', 'chatgpt']}
         busy={false}
         onSetDefault={onSetDefault}
         onRemove={onRemove}
-        onAdd={async () => {}}
+        onAdd={onAdd}
       />,
     );
     expect(screen.getByText('default')).toBeTruthy();
+    for (const label of ['Daily reasoning', 'Work model', 'Work reasoning', 'Default mode']) {
+      expect(screen.getByLabelText(label).hasAttribute('disabled')).toBe(false);
+    }
+    fireEvent.change(screen.getByLabelText('Default mode'), { target: { value: 'true' } });
+    expect(onModeChange).toHaveBeenCalledWith('models.start_in_work', 'true');
     fireEvent.click(screen.getByLabelText('Remove chatgpt/gpt-5.4-mini'));
     expect(onRemove).toHaveBeenCalledWith('chatgpt', 'gpt-5.4-mini');
-    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'chatgpt/gpt-5.4-mini' } });
+    fireEvent.change(screen.getByLabelText('Work reasoning'), { target: { value: 'false' } });
+    expect(onModeChange).toHaveBeenCalledWith('models.work_deep', 'false');
+    fireEvent.change(screen.getByLabelText('Work model'), { target: { value: 'chatgpt/gpt-5.4-mini' } });
+    expect(onModeChange).toHaveBeenCalledWith('models.work_model', 'chatgpt/gpt-5.4-mini');
+    fireEvent.change(screen.getByLabelText('Daily model'), { target: { value: 'chatgpt/gpt-5.4-mini' } });
     expect(onSetDefault).toHaveBeenCalledWith('chatgpt', 'gpt-5.4-mini');
+    fireEvent.click(screen.getByText('+ Add model'));
+    fireEvent.change(screen.getByLabelText('Add model from'), { target: { value: 'local' } });
+    await screen.findByText('1 model available.');
+    fireEvent.change(screen.getByLabelText('Model ID'), { target: { value: 'other:8b' } });
+    fireEvent.click(screen.getByText('Add'));
+    expect(onAdd).toHaveBeenCalledWith({ provider: 'ollama', model: 'other:8b' });
   });
 });
 

@@ -60,7 +60,6 @@ import styles from './ConfigScreen.module.css';
 const SECTIONS: Array<{ id: ConfigSection; label: string }> = [
   { id: 'profiles', label: 'Profiles' },
   { id: 'agent', label: 'Agent defaults' },
-  { id: 'providers', label: 'Providers' },
   { id: 'models', label: 'Models' },
   { id: 'web-search', label: 'Web search' },
   { id: 'channels', label: 'Channels' },
@@ -127,6 +126,7 @@ export function ConfigScreen({
   const [createOpen, setCreateOpen] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState<string | undefined>();
+  const [modelSource, setModelSource] = useState('');
   const [providerAddOpen, setProviderAddOpen] = useState(false);
   const [providerAddBusy, setProviderAddBusy] = useState(false);
   const [providerAddError, setProviderAddError] = useState<string | undefined>();
@@ -257,7 +257,7 @@ export function ConfigScreen({
   }, [client, onUnauthorized]);
 
   useEffect(() => {
-    if (section === 'providers' && providerCatalog === undefined) { void refreshProviderCatalog(); }
+    if ((section === 'providers' || section === 'models') && providerCatalog === undefined) { void refreshProviderCatalog(); }
   }, [section, providerCatalog, refreshProviderCatalog]);
 
   /** Run one profile write; the fresh ProfileDetail replaces local state. */
@@ -318,7 +318,7 @@ export function ConfigScreen({
       setConfig(await addProvider(client, input));
       setProviderStatus(undefined);
       setProviderAddOpen(false);
-      go('providers', input.name);
+      if (section === 'providers') { go('providers', input.name); }
     } catch (error) {
       if (error instanceof MarifoldApiError && error.code === 'UNAUTHORIZED') { onUnauthorized(); }
       else { setProviderAddError(error instanceof Error ? error.message : String(error)); }
@@ -375,8 +375,20 @@ export function ConfigScreen({
     [client, handleError],
   );
 
+  async function updateModels(write: () => Promise<ModelsView>): Promise<void> {
+    setBusy(true);
+    try {
+      setModels(await write());
+      setProblem(undefined);
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const providerEntries = config ? Object.keys(config.providers).sort() : [];
-  const sectionLabel = SECTIONS.find(entry => entry.id === section)?.label ?? 'Settings';
+  const sectionLabel = section === 'providers' ? 'Providers' : SECTIONS.find(entry => entry.id === section)?.label ?? 'Settings';
   const detailTitle = section === 'profiles'
     ? detail?.displayName ?? item ?? 'Profile'
     : section === 'providers'
@@ -676,40 +688,26 @@ export function ConfigScreen({
             client={client}
             models={models}
             providers={providerEntries}
+            onConnect={source => {
+              setModelSource(source);
+              setProviderAddError(undefined);
+              setProviderAddOpen(true);
+              if (!providerCatalog) { void refreshProviderCatalog(); }
+            }}
+            catalog={section === 'models' ? providerCatalog?.filter(entry => modelSource === 'custom'
+            ? entry.name === 'custom' : entry.kind === modelSource && entry.name !== 'custom') : providerCatalog}
+            onModeChange={(key, value) => updateModels(async () => {
+              setConfig(await setConfigValue(client, key, value));
+              return getModels(client);
+            })}
             busy={busy}
-            onSetDefault={async (provider, model) => {
-              setBusy(true);
-              try {
-                setModels(await setDefaultModel(client, provider, model));
-                setProblem(undefined);
-              } catch (error) {
-                handleError(error);
-              } finally {
-                setBusy(false);
-              }
-            }}
-            onRemove={async (provider, model) => {
-              setBusy(true);
-              try {
-                setModels(await removeModel(client, provider, model));
-                setProblem(undefined);
-              } catch (error) {
-                handleError(error);
-              } finally {
-                setBusy(false);
-              }
-            }}
-            onAdd={async input => {
-              setBusy(true);
-              try {
-                setModels(await addModel(client, input));
-                setProblem(undefined);
-              } catch (error) {
-                handleError(error);
-              } finally {
-                setBusy(false);
-              }
-            }}
+            onSetDefault={(provider, model) => updateModels(async () => {
+              const next = await setDefaultModel(client, provider, model);
+              setConfig(current => current && { ...current, default: { ...current.default, provider, model } });
+              return next;
+            })}
+            onRemove={(provider, model) => updateModels(() => removeModel(client, provider, model))}
+            onAdd={input => updateModels(() => addModel(client, input))}
           />
         ) : null}
 
@@ -753,7 +751,8 @@ export function ConfigScreen({
 
       {providerAddOpen ? (
         <AddProviderSheet
-          catalog={providerCatalog}
+          catalog={section === 'models' ? providerCatalog?.filter(entry => modelSource === 'custom'
+            ? entry.name === 'custom' : entry.kind === modelSource && entry.name !== 'custom') : providerCatalog}
           existingNames={providerEntries}
           busy={providerAddBusy}
           error={providerAddError}

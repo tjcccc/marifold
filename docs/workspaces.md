@@ -131,7 +131,7 @@ Scoped execution cannot read another workspace's control state, credentials or l
 
 ## Data, pairing and isolation
 
-A configuration can host its existing local workspace once and join multiple other workspaces, including ones on different bridges. Each connection has distinct keys and a distinct workspace ID. The host's API exposes only its own application resources; nested workspace APIs and device-local settings are rejected. UI drafts, routes and cached views are scoped by connection. Appearance stays a local UI preference. Provider key values never appear in the shared configuration response.
+A configuration can host its existing local workspace once and join multiple other workspaces, including ones on different bridges. Each connection has distinct keys and a distinct workspace ID. The host's API exposes only its own application resources; nested workspace APIs and device-local settings are rejected. UI drafts, routes and cached views are scoped by connection. Daily and Work model preferences and the default mode can be edited from the hosted workspace or a paired device. Provider connections and credentials remain host-only. Appearance stays a local UI preference. Provider key values never appear in the shared configuration response.
 
 State lives below `<config directory>/workspaces/<config filename hash>/`:
 

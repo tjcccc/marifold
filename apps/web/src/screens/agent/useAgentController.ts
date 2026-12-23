@@ -46,7 +46,7 @@ import type { ThreadState } from '../../state/thread';
 import { activeRun, createThreadState, threadReducer } from '../../state/thread';
 import { preparedAttachmentsFromUser, threadTurns } from './sessionAttachments';
 import { runAgentCommand } from './agentCommands';
-import { useGlobalDeep } from './useGlobalDeep';
+import { useModelMode } from './useModelMode';
 import { useSessionLease } from './useSessionLease';
 import { useExecutionDevices } from './useExecutionDevices';
 import { useProject } from './useProject';
@@ -102,6 +102,7 @@ export interface AgentController {
   /** True while the selected conversation has a live chat or agent response. */
   responding: boolean;
   sending: boolean;
+  mode: ReturnType<typeof useModelMode>['mode'];
   deep: boolean;
   setDeep: (on: boolean) => void;
   modelOptions: string[];
@@ -156,8 +157,6 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
   const [sendingBytes, setSendingBytes] = useState<number>();
   const [sessionLoading, setSessionLoading] = useState(Boolean(route.session));
   const sessionLoadRef = useRef(0);
-  const [modelOptions, setModelOptions] = useState<string[]>([]);
-  const [modelChoice, setModelChoice] = useState<string | undefined>();
   const [sending, setSending] = useState(false);
   const [chatResponding, setChatResponding] = useState(false);
 
@@ -235,7 +234,9 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
     },
     [onUnauthorized],
   );
-  const [deep, setDeep] = useGlobalDeep(client, handleError);
+  const { mode: modelMode, setModels, rememberSession, ...modelState } = useModelMode(client.baseUrl, scopeKey, sessionId,
+    profileDetail?.name === profileName ? profileDetail?.settings : undefined, !!projectId);
+  const { modelChoice, deep, setDeep, setModelChoice } = modelState;
   const promptQueue = usePromptQueue(client, thread, sending || chatResponding || activeRun(thread) !== undefined, (text, artifactIds) => sendMessage(text, { artifactIds }), handleError);
 
   const rememberPersistedSessionIds = useCallback((ids: Iterable<string>) => {
@@ -339,7 +340,7 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
         ]);
         if (cancelled) { return; }
         setProfiles(profileList);
-        setModelOptions(models.options);
+        setModels(models);
       } catch (error) {
         if (!cancelled) { handleError(error); }
       } finally {
@@ -468,7 +469,7 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
 
   useWorkspaceChanges(client, () => {
     void refreshProfiles(); void refreshSessions(); void refreshRuns(); void projectState.refresh();
-    void getModels(client).then(models => setModelOptions(models.options)).catch(() => undefined);
+    void getModels(client).then(models => setModels(models)).catch(() => undefined);
     if (profileName) { void getSkills(client, profileName).then(setSkills).catch(() => undefined); }
     // An open transcript belongs to this view. Remote changes are adopted only
     // when the user reloads or reopens the session.
@@ -727,6 +728,7 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
         navigate(sessionRoute(sid));
       }
 
+      rememberSession(sid);
       try { await acquireSessionLease(client, sid); }
       catch (error) { setSessionBlocked(true); handleError(error); return false; }
 
@@ -887,7 +889,7 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
         setSendingBytes(undefined);
       }
     },
-    [client, profileName, profiles, project, projectId, projectState.refresh, floor, sessionId, sessionRoute, modelChoice, deep, followers, navigate, handleError, refreshSessions, loadSession, attachmentDraftKey, chatResponding, promptQueue.enqueue],
+    [client, profileName, profiles, project, projectId, projectState.refresh, floor, sessionId, sessionRoute, modelChoice, deep, rememberSession, followers, navigate, handleError, refreshSessions, loadSession, attachmentDraftKey, chatResponding, promptQueue.enqueue],
   );
 
   const stop = useCallback(async (): Promise<boolean> => {
@@ -1085,11 +1087,8 @@ export function useAgentController(options: AgentControllerOptions): AgentContro
     promptQueue,
     responding: chatResponding || activeRun(thread) !== undefined,
     sending,
-    deep,
-    setDeep,
-    modelOptions,
-    modelChoice,
-    setModelChoice,
+    mode: modelMode,
+    ...modelState,
     attachments,
     addFiles,
     removeAttachment,

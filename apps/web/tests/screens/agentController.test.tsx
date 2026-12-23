@@ -320,6 +320,30 @@ describe('useAgentController session lifecycle', () => {
     expect(result.current.thread.items[2]).toMatchObject({ text: 'From another device' });
   });
 
+  it('restores independent mode and effort choices per conversation and respects profile pins', async () => {
+    const { useModelMode } = await import('../../src/screens/agent/useModelMode');
+    const { result, rerender } = renderHook(({ session, pinned }) =>
+      useModelMode('test-host', 'writer', session, pinned ? { memories: true, provider: 'other', model: 'pin' } : profile.settings, false),
+      { initialProps: { session: 'a', pinned: false } });
+    act(() => result.current.setModels({
+      default: { provider: 'local', model: 'small' }, options: ['local/small', 'cloud/org/large'],
+      modes: { dailyDeep: true, workDeep: false, startInWork: false, workModel: 'cloud/org/large' },
+    }));
+    act(() => result.current.mode.select(true));
+    expect(result.current).toMatchObject({ modelChoice: 'cloud/org/large', deep: false });
+    act(() => result.current.setDeep(true));
+    rerender({ session: 'b', pinned: false });
+    expect(result.current.mode).toMatchObject({ work: false, effective: 'local/small' });
+    act(() => result.current.mode.select(false));
+    rerender({ session: 'a', pinned: false });
+    expect(result.current).toMatchObject({ modelChoice: 'cloud/org/large', deep: true });
+    act(() => result.current.mode.select(true));
+    expect(result.current.deep).toBe(false);
+    rerender({ session: 'a', pinned: true });
+    expect(result.current.modelChoice).toBeUndefined();
+    expect(result.current.mode.effective).toBe('other/pin');
+  });
+
   it('runs /commands against the live controller state', async () => {
     const request = vi.fn(async (method: string, path: string, _body?: unknown) => {
       if (path.endsWith('/lease')) { return { ok: true }; }
@@ -342,13 +366,12 @@ describe('useAgentController session lifecycle', () => {
     const thread = () => JSON.stringify(result.current.thread);
     act(() => { void result.current.send('/deep'); });
     await waitFor(() => expect(result.current.deep).toBe(true));
-    // Deep is global: the toggle saves default.deep.
-    expect(request).toHaveBeenCalledWith('PATCH', '/v1/config', { key: 'default.deep', value: 'true' });
+    expect(request).not.toHaveBeenCalledWith('PATCH', '/v1/config', expect.anything());
     act(() => { void result.current.send('/model xai/grok-4.5'); });
     await waitFor(() => expect(thread()).toContain('Model set to xai/grok-4.5.'));
     act(() => { void result.current.send('/status'); });
     await waitFor(() => expect(thread()).toContain('Model: xai/grok-4.5'));
-    expect(thread()).toContain('Deep on for all profiles.');
+    expect(thread()).toContain('Deep on for this conversation.');
     expect(thread()).toContain('Deep: on');
     act(() => { void result.current.send('/remember I prefer tea'); });
     await waitFor(() => expect(thread()).toContain('Saved to memory.'));

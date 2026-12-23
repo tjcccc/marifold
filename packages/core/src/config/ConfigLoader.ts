@@ -163,8 +163,17 @@ export class ConfigLoader {
   }
 
   private normalizeModels(raw: TomlObject): MarifoldModelsConfig {
+    const options = optionalStringArray(raw.options, 'models.options');
+    const workModel = optionalString(raw.work_model, 'models.work_model');
+    if (workModel && !options.includes(workModel)) {
+      throw MarifoldError.configInvalid('models.work_model must be a saved model.');
+    }
     return {
-      options: optionalStringArray(raw.options, 'models.options'),
+      options,
+      workModel: workModel || undefined,
+      dailyDeep: optionalBoolean(raw.daily_deep, 'models.daily_deep'),
+      workDeep: optionalBoolean(raw.work_deep, 'models.work_deep'),
+      startInWork: optionalBoolean(raw.start_in_work, 'models.start_in_work'),
     };
   }
 

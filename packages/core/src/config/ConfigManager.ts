@@ -64,6 +64,17 @@ export class ConfigManager {
 
     if (key === 'tui.fullscreen') {
       this.config.tui = { fullscreen: parseBoolean(value, key) };
+    } else if (key === 'models.work_model') {
+      if (value && !this.config.models.options.includes(value)) {
+        throw MarifoldError.configInvalid('Choose a saved model for Work.');
+      }
+      this.config.models.workModel = value || undefined;
+    } else if (key === 'models.daily_deep') {
+      this.config.models.dailyDeep = parseBoolean(value, key);
+    } else if (key === 'models.work_deep') {
+      this.config.models.workDeep = parseBoolean(value, key);
+    } else if (key === 'models.start_in_work') {
+      this.config.models.startInWork = parseBoolean(value, key);
     } else if (parts[0] === 'default' && parts.length === 2) {
       this.setDefaultValue(parts[1], value);
     } else if (parts[0] === 'paths' && parts.length === 2) {
@@ -88,12 +99,7 @@ export class ConfigManager {
     return { configPath: this.configPath, key, value };
   }
 
-  /**
-   * Read a config value by the same dotted keys `setValue` accepts.
-   * Returns undefined for known-but-unset keys; throws on unknown keys.
-   * Arrays render comma-separated. Secrets return as stored — this is the
-   * CLI's `config get`; the HTTP view stays sanitized.
-   */
+  /** CLI-only read. Secrets are returned as stored, arrays comma-separated. */
   getValue(key: string): string | undefined {
     const parts = key.split('.');
     if (parts.length < 2) { throw MarifoldError.configInvalid(`Unknown config key: ${key}`); }
@@ -104,6 +110,11 @@ export class ConfigManager {
 
   private readValue(parts: string[], key: string): unknown {
     if (key === 'tui.fullscreen') { return this.config.tui?.fullscreen ?? true; }
+    const { workModel, dailyDeep, workDeep, startInWork } = this.config.models;
+    if (key === 'models.work_model') { return workModel; }
+    if (key === 'models.daily_deep') { return dailyDeep; }
+    if (key === 'models.work_deep') { return workDeep; }
+    if (key === 'models.start_in_work') { return startInWork; }
     const pick = (section: string, map: Record<string, unknown>, field: string): unknown => {
       if (!(field in map)) { throw MarifoldError.configInvalid(`Unknown config key: ${section}.${field}`); }
       return map[field];
@@ -298,6 +309,7 @@ export class ConfigManager {
       };
     }
 
+    if (this.config.models.workModel === option) { delete this.config.models.workModel; }
     this.config.models.options.splice(index, 1);
     this.save();
     return {
@@ -331,6 +343,7 @@ export class ConfigManager {
     }
 
     const prefix = `${provider}/`;
+    if (this.config.models.workModel?.startsWith(prefix)) { delete this.config.models.workModel; }
     const removedModels = this.config.models.options.filter(option => option.startsWith(prefix));
     this.config.models.options = this.config.models.options.filter(option => !option.startsWith(prefix));
     delete this.config.providers[provider];
@@ -615,6 +628,10 @@ export function renderMarifoldConfig(config: MarifoldConfig): string {
   const modelLines = [
     '[models]',
     `options = ${tomlStringArray(config.models.options)}`,
+    ...(config.models.workModel ? [`work_model = ${tomlString(config.models.workModel)}`] : []),
+    ...(config.models.dailyDeep !== undefined ? [`daily_deep = ${config.models.dailyDeep}`] : []),
+    ...(config.models.workDeep !== undefined ? [`work_deep = ${config.models.workDeep}`] : []),
+    ...(config.models.startInWork !== undefined ? [`start_in_work = ${config.models.startInWork}`] : []),
   ];
 
   const memoryLines = [

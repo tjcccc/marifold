@@ -334,9 +334,27 @@ describe('device-hosted workspaces', () => {
     expect(malformed.json().error.code).toBe('WORKSPACE_INVALID');
   }, 30000);
 
+  it('shares model presets through both the hosted workspace and its paired guest', async () => {
+    const p = await paired();
+    await post(p.host, '/v1/models', { provider: 'ollama', model: 'qwen3:8b' });
+    for (const [client, key, value] of [
+      [p.host, 'models.work_model', 'ollama/qwen3:8b'],
+      [p.host, 'models.work_deep', 'false'],
+      [p.guest, 'models.daily_deep', 'true'],
+      [p.guest, 'models.start_in_work', 'true'],
+      [p.guest, 'models.work_model', ''],
+    ] as const) {
+      const response = await client.inject({ method: 'PATCH', url: `${p.prefix}/v1/config`, payload: { key, value } });
+      expect(response.statusCode).toBe(200);
+      if (key === 'models.work_model') { expect(response.json().config.models.workModel).toBe(value || undefined); }
+    }
+    expect((await p.host.inject('/v1/models')).json().modes).toEqual({ dailyDeep: true, workDeep: false, startInWork: true });
+  });
+
   it('keeps provider endpoints and credential references with the host', async () => {
     const p = await paired();
     const refused = [
+      { method: 'PATCH', url: `${p.prefix}/v1/config`, payload: { key: 'models.options', value: 'unsaved' } },
       { method: 'POST', url: `${p.prefix}/v1/models`, payload: { provider: 'ollama', model: 'x', baseUrl: 'https://attacker.example' } },
       { method: 'POST', url: `${p.prefix}/v1/providers`, payload: { name: 'openai', baseUrl: 'https://attacker.example', apiKeyEnv: 'MARIFOLD_TOKEN' } },
       { method: 'DELETE', url: `${p.prefix}/v1/providers/ollama` },
