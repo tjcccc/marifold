@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -117,6 +118,34 @@ describe('workspace recovery and device boundaries', () => {
       expect(caughtUp).toEqual([]);
       expect(() => registry.steer('parent', 'capture again')).toThrow();
     } finally { registry.close(); }
+  });
+
+  it('recovers capacity after 24 hours without allowing old operations to run again', async () => {
+    const config = path.join(directory(), 'config.toml');
+    const first = store(config);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const effect = vi.fn(async () => 'written');
+    await first.once('workspace', 'device', 'original', {}, effect);
+    first.close();
+    const db = new Database(path.join(first.directory, 'control.db'));
+    try {
+      db.prepare(`WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n < 99999)
+        INSERT INTO requests SELECT 'workspace','device',n,'hash','expired',NULL,? FROM ids`).run(now + 1);
+    } finally {
+      db.close();
+    }
+    const restarted = store(config);
+    clock.mockReturnValue(now + 86400000 - 1);
+    const next = () => restarted.once('workspace', 'device', 'next', {}, effect);
+    await expect(next()).rejects.toThrow('24 hours');
+    await expect(restarted.once('workspace', 'device', 'original', {}, effect)).resolves.toBe('written');
+    clock.mockReturnValue(now + 86400000);
+    await expect(next()).resolves.toBe('written');
+    clock.mockReturnValue(now + 86400000 + 60000);
+    await restarted.once('workspace', 'device', 'later', {}, async () => null);
+    await expect(restarted.once('workspace', 'device', 'original', {}, effect)).rejects.toThrow('expired');
+    expect(effect).toHaveBeenCalledTimes(2);
   });
 
   it('never replays an operation left running by a previous service process', async () => {

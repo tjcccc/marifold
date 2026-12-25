@@ -24,6 +24,8 @@ import type {
 import { MARIFOLD_VERSION } from './MarifoldVersion';
 import { bridgeProxy } from './bridge/BridgeProxy';
 
+const REQUEST_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export interface WorkspaceConnection extends Omit<WorkspaceSummary, 'online' | 'proxy'> {
   /** Device-local proxy URL (may hold credentials); never sent to the host or bridge. */
   proxy?: string;
@@ -82,6 +84,8 @@ export class WorkspaceStore {
       CREATE TABLE IF NOT EXISTS devices (workspace TEXT NOT NULL, id TEXT NOT NULL, certificate TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(workspace,id));
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS requests (workspace TEXT NOT NULL, sender TEXT NOT NULL, id TEXT NOT NULL, hash TEXT NOT NULL, state TEXT NOT NULL, result TEXT, created INTEGER NOT NULL, PRIMARY KEY(workspace,sender,id));
+      CREATE INDEX IF NOT EXISTS requests_created ON requests(created);
+      CREATE INDEX IF NOT EXISTS requests_results ON requests(created) WHERE state IN ('complete','failed');
     `);
       const invitationColumns = this.db.prepare('PRAGMA table_info(invitations)').all() as Array<{ name: string }>;
       if (!invitationColumns.some(column => column.name === 'access')) {
@@ -150,8 +154,8 @@ export class WorkspaceStore {
     this.db.prepare('DELETE FROM run_records WHERE expires < ?').run(Date.now());
     // Keep request tombstones: forgetting an old id would authorize its replay.
     this.db
-      .prepare("UPDATE requests SET result=NULL,state='expired' WHERE created < ? AND state IN ('complete','failed')")
-      .run(Date.now() - 86400000);
+      .prepare("UPDATE requests SET result=NULL,state='expired' WHERE created <= ? AND state IN ('complete','failed')")
+      .run(Date.now() - REQUEST_WINDOW_MS);
   }
   readonly runJournal = {
     load: (): Array<{
@@ -418,14 +422,16 @@ export class WorkspaceStore {
     }
     validate?.();
     this.prune();
-    if ((this.db.prepare('SELECT COUNT(*) AS count FROM requests').get() as { count: number }).count >= 100000) {
-      throw new Error(
-        'Workspace operation journal capacity reached. Re-pair a new workspace before accepting more operations.',
-      );
+    // Bound new admissions without counting or discarding historical replay protection.
+    const now = Date.now();
+    const recent = this.db.prepare('SELECT COUNT(*) AS count FROM requests WHERE created > ?')
+      .get(now - REQUEST_WINDOW_MS) as { count: number };
+    if (recent.count >= 100_000) {
+      throw new Error('Workspace operation limit reached for the last 24 hours. Try again later.');
     }
     this.db
       .prepare('INSERT INTO requests VALUES (?,?,?,?,?,NULL,?)')
-      .run(workspace, sender, id, hash, 'running', Date.now());
+      .run(workspace, sender, id, hash, 'running', now);
     try {
       const result = await operation();
       if (!this.closed) {

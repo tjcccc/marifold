@@ -2,6 +2,11 @@
 
 Cross-session development log. Newest first. Keep entries short: what shipped, what was verified, what's open.
 
+## 2026-12-25 — v0.111.1 — Workspace journal recovery
+
+- The 100,000-operation limit now covers the last 24 hours. Older session lease renewals no longer block new sessions, and stored request IDs still prevent duplicate execution.
+- Verified the capacity boundary and replay protection across restart, plus session takeover through a loopback bridge with 100,000 expired entries. The OrbStack guest was stopped and the local harness was unavailable.
+
 ## 2026-12-23 — v0.111.0 — Daily and Work model presets
 
 - Web Settings → Models brings model setup, saved models and the default mode together. Daily and Work have separate reasoning preferences. The composer remembers manual overrides per conversation in the browser and respects profile pins.
